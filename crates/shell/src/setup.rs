@@ -220,13 +220,14 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 with(|w| w.down = w.hit(at().0, at().1));
             }
             WM_LBUTTONUP => {
-                let _ = ReleaseCapture();
+                // Before the capture goes: losing it counts as letting go elsewhere.
                 with(|w| {
                     let (down, up) = (w.down.take(), w.hit(at().0, at().1));
                     if let Some(p) = down.filter(|d| up == Some(*d)) {
                         w.choose(p);
                     }
                 });
+                let _ = ReleaseCapture();
             }
             WM_CAPTURECHANGED => drop(with(|w| w.down = None)),
             // From the buttons: 0 is a click, 6 and 7 are the keyboard coming and going.
