@@ -1,0 +1,27 @@
+[package]
+name = "styled-shell"
+description = "A shell for Windows 11: a floating bar of glass islands and a pill that turns into whatever you need"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "styled"
+path = "src/main.rs"
+
+[dependencies]
+styled-core.workspace = true
+styled-motion.workspace = true
+styled-compose.workspace = true
+styled-platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+windows.workspace = true
+windows-core.workspace = true
+windows-numerics.workspace = true
+
+[build-dependencies]
+winresource = "0.1"

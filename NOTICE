@@ -1,0 +1,25 @@
+Styled
+Copyright (C) 2026 Masum
+
+Styled is a modified version of Smooth 0.5.0, a shell for Windows 11:
+Copyright (C) 2026 Smooth contributors
+https://github.com/fursonek/smooth
+
+It has been changed by Masum since December 2026. What was changed is in CHANGELOG.md, under every version after 0.5.0.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License,
+version 3, as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. The full text is in
+LICENSE.
+
+Parts that have terms or authors of their own:
+
+- crates/motion, crates/shapes and crates/compose can also be used under MIT or Apache-2.0; see the files in those folders.
+- crates/shell/styler, which styles the Settings app of Windows, is made from the Windhawk mod "Windows 11 Settings Styler" by
+  m417z, https://github.com/m417z/my-windhawk-mods, GPL-3.0.
+- Many ideas of the dynamic island come from "Dynamic Island for Windows" by Himanshu, MIT.
+- What is known about the requests of notification-area icons comes from ManagedShell, https://github.com/cairoshell/ManagedShell,
+  Apache-2.0.
+- Weather data by Open-Meteo, https://open-meteo.com, CC BY 4.0.
+
+Styled is an independent project, not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft.

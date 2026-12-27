@@ -1,0 +1,1421 @@
+# Smileys
+😀	grinning face	happy smile
+😁	grinning face with smiling eyes	happy smile
+😂	face with tears of joy	laugh laughing lol haha funny
+😃	smiling face with open mouth	happy smile
+😄	smiling face with open mouth and smiling eyes	happy smile
+😅	smiling face with open mouth and cold sweat	phew nervous
+😆	smiling face with open mouth and tightly-closed eyes	laugh laughing lol haha funny
+🤣	rolling on the floor laughing	laugh laughing lol haha funny
+🙂	slightly smiling face	happy smile
+🙃	upside-down face
+🫠	melting face
+😉	winking face	wink
+😊	smiling face with smiling eyes	happy smile
+😇	smiling face with halo
+🥰	smiling face with smiling eyes and three hearts	love heart
+😍	smiling face with heart-shaped eyes	love heart
+🤩	grinning face with star eyes
+😘	face throwing a kiss	love heart kiss
+😗	kissing face
+😚	kissing face with closed eyes
+😙	kissing face with smiling eyes
+🥲	smiling face with tear	cry crying sad tears
+😋	face savouring delicious food
+😛	face with stuck-out tongue	tongue silly
+😜	face with stuck-out tongue and winking eye	tongue silly
+🤪	grinning face with one large and one small eye
+😝	face with stuck-out tongue and tightly-closed eyes	tongue silly
+🤑	money-mouth face
+🤗	hugging face	hug
+🤭	smiling face with smiling eyes and hand covering mouth
+🫢	face with open eyes and hand over mouth
+🫣	face with peeking eye
+🤫	face with finger covering closed lips	quiet secret
+🤔	thinking face	think hmm
+🫡	saluting face
+🤐	zipper-mouth face
+🤨	face with one eyebrow raised
+😐	neutral face
+😑	expressionless face
+😶	face without mouth
+🫥	dotted line face
+😏	smirking face
+😒	unamused face
+🙄	face with rolling eyes	roll eyes
+😬	grimacing face	awkward
+🤥	lying face
+🫨	shaking face
+😌	relieved face
+😔	pensive face	sad unhappy
+😪	sleepy face
+🤤	drooling face
+😴	sleeping face	sleep tired
+😷	face with medical mask
+🤒	face with thermometer	sick ill
+🤕	face with head-bandage
+🤢	nauseated face	sick ill
+🤮	face with open mouth vomiting	sick ill
+🤧	sneezing face
+🥵	overheated face
+🥶	freezing face
+🥴	face with uneven eyes and wavy mouth
+😵	dizzy face
+🤯	shocked face with exploding head	mind blown
+🤠	face with cowboy hat
+🥳	face with party horn and party hat	party congratulations celebrate
+🥸	disguised face
+😎	smiling face with sunglasses	cool
+🤓	nerd face	geek
+🧐	face with monocle
+😕	confused face
+🫤	face with diagonal mouth
+😟	worried face	sad unhappy
+🙁	slightly frowning face	sad unhappy
+☹️	frowning face	sad unhappy
+😮	face with open mouth
+😯	hushed face
+😲	astonished face
+😳	flushed face
+🥺	face with pleading eyes	please beg puppy
+🥹	face holding back tears
+😦	frowning face with open mouth
+😧	anguished face
+😨	fearful face	scared shocked
+😰	face with open mouth and cold sweat
+😥	disappointed but relieved face	sad unhappy
+😢	crying face	cry crying sad tears
+😭	loudly crying face	cry crying sad tears
+😱	face screaming in fear	scared shocked
+😖	confounded face
+😣	persevering face
+😞	disappointed face	sad unhappy
+😓	face with cold sweat
+😩	weary face
+😫	tired face
+🥱	yawning face
+😤	face with look of triumph	angry mad
+😡	pouting face	angry mad
+😠	angry face	angry mad
+🤬	serious face with symbols covering mouth	angry mad
+😈	smiling face with horns
+👿	imp
+💀	skull	dead death
+☠️	skull and crossbones	dead death
+💩	pile of poo	poop
+🤡	clown face	clown
+👹	japanese ogre
+👺	japanese goblin
+👻	ghost	halloween
+👽	extraterrestrial alien
+👾	alien monster
+🤖	robot face
+😸	grinning cat face with smiling eyes
+😹	cat face with tears of joy	laugh laughing lol haha funny
+😺	smiling cat face with open mouth
+😻	smiling cat face with heart-shaped eyes	love heart
+😼	cat face with wry smile
+😽	kissing cat face with closed eyes
+😾	pouting cat face
+😿	crying cat face	cry crying sad tears
+🙀	weary cat face
+🙈	see-no-evil monkey	shy see no evil
+🙉	hear-no-evil monkey
+🙊	speak-no-evil monkey
+😮‍💨	face exhaling	sigh relief
+😵‍💫	face with spiral eyes	dizzy
+😶‍🌫️	face in clouds	fog
+# Hearts
+❤️	red heart	love heart
+🧡	orange heart
+💛	yellow heart
+💚	green heart
+💙	blue heart
+💜	purple heart
+🤎	brown heart
+🖤	black heart
+🤍	white heart
+🩵	light blue heart
+🩶	grey heart
+🩷	pink heart
+💔	broken heart	sad
+❣️	heavy heart exclamation mark ornament
+💕	two hearts	love heart
+💞	revolving hearts	love heart
+💓	beating heart	love heart
+💗	growing heart	love heart
+💖	sparkling heart	love heart
+💘	heart with arrow	love heart
+💝	heart with ribbon	love heart
+💟	heart decoration
+💌	love letter
+💋	kiss mark	kiss
+💯	hundred points symbol	perfect hundred
+💢	anger symbol
+💥	collision symbol
+💫	dizzy symbol
+💦	splashing sweat symbol
+💨	dash symbol
+🕳️	hole
+💬	speech balloon
+🗨️	left speech bubble
+🗯️	right anger bubble
+💭	thought balloon
+💤	sleeping symbol	sleep tired
+❤️‍🔥	heart on fire	love burning
+❤️‍🩹	mending heart	love healing
+# People
+👋	waving hand sign	hello hi bye wave
+🤚	raised back of hand
+🖐️	raised hand with fingers splayed
+✋	raised hand
+🖖	raised hand with part between middle and ring fingers
+🫱	rightwards hand
+🫲	leftwards hand
+🫳	palm down hand
+🫴	palm up hand
+🫷	leftwards pushing hand
+🫸	rightwards pushing hand
+👌	ok hand sign	ok perfect
+🤌	pinched fingers
+🤏	pinching hand
+✌️	victory hand	peace
+🤞	hand with index and middle fingers crossed	luck hope
+🫰	hand with index finger and thumb crossed
+🤟	i love you hand sign
+🤘	sign of the horns
+🤙	call me hand
+👈	white left pointing backhand index
+👉	white right pointing backhand index
+👆	white up pointing backhand index
+🖕	reversed hand with middle finger extended	middle finger
+👇	white down pointing backhand index
+☝️	index finger pointing up
+🫵	index pointing at the viewer
+👍	thumbs up sign	like yes ok good
+👎	thumbs down sign	dislike no bad
+✊	raised fist
+👊	fisted hand sign
+🤛	left-facing fist
+🤜	right-facing fist
+👏	clapping hands sign	clap bravo
+🙌	person raising both hands in celebration	hooray praise
+🫶	heart hands
+👐	open hands sign
+🤲	palms up together
+🤝	handshake	deal agree
+🙏	person with folded hands	please thanks thank you pray
+✍️	writing hand
+💅	nail polish
+🤳	selfie
+💪	flexed biceps	strong muscle gym
+🦾	mechanical arm
+🦿	mechanical leg
+🦵	leg
+🦶	foot
+👂	ear
+🦻	ear with hearing aid
+👃	nose
+🧠	brain
+🫀	anatomical heart
+🫁	lungs
+🦷	tooth
+🦴	bone
+👀	eyes	look see watch
+👁️	eye
+👅	tongue
+👄	mouth
+🫦	biting lip
+👶	baby
+🧒	child
+👦	boy
+👧	girl
+🧑	adult
+👱	person with blond hair
+👨	man
+🧔	bearded person
+👩	woman
+🧓	older adult
+👴	older man
+👵	older woman
+🙍	person frowning
+🙎	person with pouting face
+🙅	face with no good gesture
+🙆	face with ok gesture
+💁	information desk person
+🙋	happy person raising one hand
+🧏	deaf person
+🙇	person bowing deeply
+🤦	face palm	facepalm
+🤷	shrug	dont know
+👮	police officer
+🕵️	sleuth or spy
+💂	guardsman
+🥷	ninja
+👷	construction worker
+🫅	person with crown
+🤴	prince
+👸	princess
+👳	man with turban
+👲	man with gua pi mao
+🧕	person with headscarf
+🤵	man in tuxedo
+👰	bride with veil
+🤰	pregnant woman
+🫃	pregnant man
+🫄	pregnant person
+🤱	breast-feeding
+👼	baby angel
+🎅	father christmas	christmas xmas
+🤶	mother christmas	christmas xmas
+🦸	superhero
+🦹	supervillain
+🧙	mage
+🧚	fairy
+🧛	vampire
+🧜	merperson
+🧝	elf
+🧞	genie
+🧟	zombie
+🧌	troll
+💆	face massage
+💇	haircut
+🚶	pedestrian
+🧍	standing person
+🧎	kneeling person
+🏃	runner
+💃	dancer
+🕺	man dancing
+🕴️	man in business suit levitating
+👯	woman with bunny ears
+🧖	person in steamy room
+🧗	person climbing
+🧘	person in lotus position
+🛀	bath
+🛌	sleeping accommodation
+👫	man and woman holding hands
+👬	two men holding hands
+👭	two women holding hands
+💏	kiss
+💑	couple with heart
+👪	family
+🗣️	speaking head in silhouette
+👤	bust in silhouette
+👥	busts in silhouette
+🫂	people hugging
+👣	footprints
+🤷‍♂️	man shrugging	dont know
+🤷‍♀️	woman shrugging	dont know
+🤦‍♂️	man facepalming
+🤦‍♀️	woman facepalming
+👨‍💻	man technologist	computer coder developer
+👩‍💻	woman technologist	computer coder developer
+👨‍🎓	man student	graduate school
+👩‍🎓	woman student	graduate school
+👨‍🏫	man teacher	school
+👩‍🏫	woman teacher	school
+👨‍⚕️	man health worker	doctor nurse
+👩‍⚕️	woman health worker	doctor nurse
+👨‍🍳	man cook	chef
+👩‍🍳	woman cook	chef
+👨‍🚀	man astronaut	space
+👩‍🚀	woman astronaut	space
+👨‍👩‍👧	family with a girl
+👨‍👩‍👦	family with a boy
+👨‍👩‍👧‍👦	family with a girl and a boy
+# Animals and nature
+🐵	monkey face
+🐒	monkey
+🦍	gorilla
+🦧	orangutan
+🐶	dog face
+🐕	dog
+🦮	guide dog
+🐩	poodle
+🐺	wolf face
+🦊	fox face
+🦝	raccoon
+🐱	cat face
+🐈	cat
+🦁	lion face
+🐯	tiger face
+🐅	tiger
+🐆	leopard
+🐴	horse face
+🫎	moose
+🫏	donkey
+🐎	horse
+🦄	unicorn face
+🦓	zebra face
+🦌	deer
+🦬	bison
+🐮	cow face
+🐂	ox
+🐃	water buffalo
+🐄	cow
+🐷	pig face
+🐖	pig
+🐗	boar
+🐽	pig nose
+🐏	ram
+🐑	sheep
+🐐	goat
+🐪	dromedary camel
+🐫	bactrian camel
+🦙	llama
+🦒	giraffe face
+🐘	elephant
+🦣	mammoth
+🦏	rhinoceros
+🦛	hippopotamus
+🐭	mouse face
+🐁	mouse
+🐀	rat
+🐹	hamster face
+🐰	rabbit face
+🐇	rabbit
+🐿️	chipmunk
+🦫	beaver
+🦔	hedgehog
+🦇	bat
+🐻	bear face
+🐨	koala
+🐼	panda face
+🦥	sloth
+🦦	otter
+🦨	skunk
+🦘	kangaroo
+🦡	badger
+🐾	paw prints
+🦃	turkey
+🐔	chicken
+🐓	rooster
+🐣	hatching chick
+🐤	baby chick
+🐥	front-facing baby chick
+🐦	bird
+🐧	penguin
+🕊️	dove of peace
+🦅	eagle
+🦆	duck
+🦢	swan
+🦉	owl
+🦤	dodo
+🪶	feather
+🦩	flamingo
+🦚	peacock
+🦜	parrot
+🪽	wing
+🪿	goose
+🐸	frog face
+🐊	crocodile
+🐢	turtle
+🦎	lizard
+🐍	snake
+🐲	dragon face
+🐉	dragon
+🦕	sauropod
+🦖	t-rex
+🐳	spouting whale
+🐋	whale
+🐬	dolphin
+🦭	seal
+🐟	fish
+🐠	tropical fish
+🐡	blowfish
+🦈	shark
+🐙	octopus
+🐚	spiral shell
+🪸	coral
+🪼	jellyfish
+🐌	snail
+🦋	butterfly
+🐛	bug
+🐜	ant
+🐝	honeybee
+🪲	beetle
+🐞	lady beetle
+🦗	cricket
+🪳	cockroach
+🕷️	spider
+🕸️	spider web
+🦂	scorpion
+🦟	mosquito
+🪰	fly
+🪱	worm
+🦠	microbe
+💐	bouquet
+🌸	cherry blossom
+💮	white flower
+🪷	lotus
+🏵️	rosette
+🌹	rose
+🥀	wilted flower
+🌺	hibiscus
+🌻	sunflower
+🌼	blossom
+🌷	tulip
+🪻	hyacinth
+🌱	seedling
+🪴	potted plant
+🌲	evergreen tree
+🌳	deciduous tree
+🌴	palm tree
+🌵	cactus
+🌾	ear of rice
+🌿	herb
+☘️	shamrock
+🍀	four leaf clover
+🍁	maple leaf
+🍂	fallen leaf
+🍃	leaf fluttering in wind
+🪹	empty nest
+🪺	nest with eggs
+🍄	mushroom
+🌍	earth globe europe-africa
+🌎	earth globe americas
+🌏	earth globe asia-australia
+🌐	globe with meridians
+🌑	new moon symbol
+🌒	waxing crescent moon symbol
+🌓	first quarter moon symbol
+🌔	waxing gibbous moon symbol
+🌕	full moon symbol
+🌖	waning gibbous moon symbol
+🌗	last quarter moon symbol
+🌘	waning crescent moon symbol
+🌙	crescent moon	moon night
+🌚	new moon with face
+🌛	first quarter moon with face
+🌜	last quarter moon with face
+🌡️	thermometer
+☀️	sun	sunny weather
+🌝	full moon with face
+🌞	sun with face	sunny weather
+🪐	ringed planet
+⭐	star	favourite
+🌟	glowing star	favourite
+🌠	shooting star
+🌌	milky way
+☁️	cloud
+⛅	sun behind cloud
+⛈️	thunder cloud and rain
+🌤️	white sun with small cloud
+🌥️	white sun behind cloud
+🌦️	white sun behind cloud with rain
+🌧️	cloud with rain	rain
+🌨️	cloud with snow
+🌩️	cloud with lightning
+🌪️	cloud with tornado
+🌫️	fog
+🌬️	wind blowing face
+🌀	cyclone
+🌈	rainbow
+🌂	closed umbrella
+☂️	umbrella
+☔	umbrella with rain	rain
+⛱️	umbrella on ground
+⚡	high voltage sign
+❄️	snowflake	snow winter cold
+☃️	snowman	snow winter cold
+⛄	snowman without snow	snow winter cold
+☄️	comet
+🔥	fire	hot lit
+💧	droplet
+🌊	water wave
+🐻‍❄️	polar bear
+🐈‍⬛	black cat
+# Food and drink
+🍇	grapes
+🍈	melon
+🍉	watermelon
+🍊	tangerine
+🍋	lemon
+🍌	banana
+🍍	pineapple
+🥭	mango
+🍎	red apple
+🍏	green apple
+🍐	pear
+🍑	peach
+🍒	cherries
+🍓	strawberry
+🫐	blueberries
+🥝	kiwifruit
+🍅	tomato
+🫒	olive
+🥥	coconut
+🥑	avocado
+🍆	aubergine
+🥔	potato
+🥕	carrot
+🌽	ear of maize
+🌶️	hot pepper
+🫑	bell pepper
+🥒	cucumber
+🥬	leafy green
+🥦	broccoli
+🧄	garlic
+🧅	onion
+🥜	peanuts
+🫘	beans
+🌰	chestnut
+🫚	ginger root
+🫛	pea pod
+🍞	bread
+🥐	croissant
+🥖	baguette bread
+🫓	flatbread
+🥨	pretzel
+🥯	bagel
+🥞	pancakes
+🧇	waffle
+🧀	cheese wedge
+🍖	meat on bone
+🍗	poultry leg
+🥩	cut of meat
+🥓	bacon
+🍔	hamburger
+🍟	french fries
+🍕	slice of pizza
+🌭	hot dog
+🥪	sandwich
+🌮	taco
+🌯	burrito
+🫔	tamale
+🥙	stuffed flatbread
+🧆	falafel
+🥚	egg
+🍳	cooking
+🥘	shallow pan of food
+🍲	pot of food
+🫕	fondue
+🥣	bowl with spoon
+🥗	green salad
+🍿	popcorn
+🧈	butter
+🧂	salt shaker
+🥫	canned food
+🍱	bento box
+🍘	rice cracker
+🍙	rice ball
+🍚	cooked rice
+🍛	curry and rice
+🍜	steaming bowl
+🍝	spaghetti
+🍠	roasted sweet potato
+🍢	oden
+🍣	sushi
+🍤	fried shrimp
+🍥	fish cake with swirl design
+🥮	moon cake
+🍡	dango
+🥟	dumpling
+🥠	fortune cookie
+🥡	takeout box
+🦀	crab
+🦞	lobster
+🦐	shrimp
+🦑	squid
+🦪	oyster
+🍦	soft ice cream
+🍧	shaved ice
+🍨	ice cream
+🍩	doughnut
+🍪	cookie
+🎂	birthday cake	happy cake
+🍰	shortcake
+🧁	cupcake
+🥧	pie
+🍫	chocolate bar
+🍬	candy
+🍭	lollipop
+🍮	custard
+🍯	honey pot
+🍼	baby bottle
+🥛	glass of milk
+☕	hot beverage	coffee tea
+🫖	teapot
+🍵	teacup without handle
+🍶	sake bottle and cup
+🍾	bottle with popping cork
+🍷	wine glass
+🍸	cocktail glass
+🍹	tropical drink
+🍺	beer mug	cheers
+🍻	clinking beer mugs	cheers
+🥂	clinking glasses
+🥃	tumbler glass
+🫗	pouring liquid
+🥤	cup with straw
+🧋	bubble tea
+🧃	beverage box
+🧉	mate drink
+🧊	ice cube
+🥢	chopsticks
+🍽️	fork and knife with plate
+🍴	fork and knife
+🥄	spoon
+🔪	hocho
+🫙	jar
+🏺	amphora
+# Activities
+🎃	jack-o-lantern
+🎄	christmas tree	christmas xmas
+🎆	fireworks
+🎇	firework sparkler
+🧨	firecracker
+✨	sparkles	stars shiny magic new
+🎈	balloon
+🎉	party popper	party congratulations celebrate
+🎊	confetti ball	party congratulations celebrate
+🎋	tanabata tree
+🎍	pine decoration
+🎎	japanese dolls
+🎏	carp streamer
+🎐	wind chime
+🎑	moon viewing ceremony
+🧧	red gift envelope
+🎀	ribbon
+🎁	wrapped present	gift
+🎗️	reminder ribbon
+🎟️	admission tickets
+🎫	ticket
+🎖️	military medal
+🏆	trophy
+🏅	sports medal
+🥇	first place medal
+🥈	second place medal
+🥉	third place medal
+⚽	soccer ball	football
+⚾	baseball
+🥎	softball
+🏀	basketball and hoop
+🏐	volleyball
+🏈	american football
+🏉	rugby football
+🎾	tennis racquet and ball
+🥏	flying disc
+🎳	bowling
+🏏	cricket bat and ball	bat ball sport
+🏑	field hockey stick and ball
+🏒	ice hockey stick and puck
+🥍	lacrosse stick and ball
+🏓	table tennis paddle and ball
+🏸	badminton racquet and shuttlecock
+🥊	boxing glove
+🥋	martial arts uniform
+🥅	goal net
+⛳	flag in hole
+⛸️	ice skate
+🎣	fishing pole and fish
+🤿	diving mask
+🎽	running shirt with sash
+🎿	ski and ski boot
+🛷	sled
+🥌	curling stone
+🎯	direct hit
+🪀	yo-yo
+🪁	kite
+🎱	billiards
+🔫	pistol
+🔮	crystal ball
+🪄	magic wand
+🎮	video game	game play
+🕹️	joystick
+🎰	slot machine
+🎲	game die
+🧩	jigsaw puzzle piece
+🧸	teddy bear
+🪅	pinata
+🪩	mirror ball
+🪆	nesting dolls
+♠️	black spade suit
+♥️	black heart suit	love heart
+♦️	black diamond suit
+♣️	black club suit
+♟️	black chess pawn
+🃏	joker
+🀄	mahjong tile red dragon
+🎴	flower playing cards
+🎭	performing arts
+🖼️	frame with picture
+🎨	artist palette
+🧵	spool of thread
+🪡	sewing needle
+🧶	ball of yarn
+🪢	knot
+🤺	fencer
+🏇	horse racing
+⛷️	skier
+🏂	snowboarder
+🏌️	golfer
+🏄	surfer
+🚣	rowboat
+🏊	swimmer
+⛹️	person with ball
+🏋️	weight lifter
+🚴	bicyclist
+🚵	mountain bicyclist
+🤸	person doing cartwheel
+🤼	wrestlers
+🤽	water polo
+🤾	handball
+🤹	juggling
+# Travel and places
+🚗	automobile	auto drive
+🚘	oncoming automobile
+🚙	recreational vehicle	auto drive
+🛻	pickup truck
+🚕	taxi
+🚖	oncoming taxi
+🚌	bus
+🚍	oncoming bus
+🚎	trolleybus
+🏎️	racing car
+🚓	police car
+🚔	oncoming police car
+🚑	ambulance
+🚒	fire engine
+🚐	minibus
+🚚	delivery truck
+🚛	articulated lorry
+🚜	tractor
+🏍️	racing motorcycle
+🛵	motor scooter
+🦽	manual wheelchair
+🦼	motorized wheelchair
+🛺	auto rickshaw
+🚲	bicycle
+🛴	scooter
+🛹	skateboard
+🛼	roller skate
+🚀	rocket	launch space
+🛸	flying saucer
+🚁	helicopter
+✈️	airplane	plane fly travel
+🛩️	small airplane
+🛫	airplane departure
+🛬	airplane arriving
+🪂	parachute
+💺	seat
+🚟	suspension railway
+🚠	mountain cableway
+🚡	aerial tramway
+🛰️	satellite
+🚂	steam locomotive
+🚃	railway car
+🚄	high-speed train
+🚅	high-speed train with bullet nose
+🚆	train
+🚇	metro
+🚈	light rail
+🚉	station
+🚊	tram
+🚋	tram car
+🚝	monorail
+🚞	mountain railway
+🚏	bus stop
+🛣️	motorway
+🛤️	railway track
+🛢️	oil drum
+⛽	fuel pump
+🛞	wheel
+🚨	police cars revolving light
+🚥	horizontal traffic light
+🚦	vertical traffic light
+🛑	octagonal sign
+🚧	construction sign
+⚓	anchor
+🛟	ring buoy
+⛵	sailboat
+🛶	canoe
+🚤	speedboat
+🛳️	passenger ship
+⛴️	ferry
+🛥️	motor boat
+🚢	ship
+🗺️	world map
+🗾	silhouette of japan
+🧭	compass
+🏔️	snow capped mountain
+⛰️	mountain
+🌋	volcano
+🗻	mount fuji
+🏕️	camping
+🏖️	beach with umbrella
+🏗️	building construction
+🏘️	house buildings
+🏙️	cityscape
+🏚️	derelict house building
+🏛️	classical building
+🏜️	desert
+🧱	brick
+🪨	rock
+🪵	wood
+🛖	hut
+🏝️	desert island
+🏞️	national park
+🏟️	stadium
+🏠	house building	home
+🏡	house with garden	home
+🏢	office building
+🏣	japanese post office
+🏤	european post office
+🏥	hospital
+🏦	bank
+🏨	hotel
+🏩	love hotel
+🏪	convenience store
+🏫	school
+🏬	department store
+🏭	factory
+🏯	japanese castle
+🏰	european castle
+💒	wedding
+🗼	tokyo tower
+🗽	statue of liberty
+🗿	moyai
+⛪	church
+🕌	mosque	islam muslim
+🛕	hindu temple
+🕍	synagogue
+⛩️	shinto shrine
+🕋	kaaba	islam muslim
+⛲	fountain
+⛺	tent
+🌁	foggy
+🌃	night with stars
+🌄	sunrise over mountains
+🌅	sunrise
+🌆	cityscape at dusk
+🌇	sunset over buildings
+🌉	bridge at night
+♨️	hot springs
+🎠	carousel horse
+🛝	playground slide
+🎡	ferris wheel
+🎢	roller coaster
+💈	barber pole
+🎪	circus tent
+🧳	luggage
+🛎️	bellhop bell
+# Objects
+⌚	watch
+📱	mobile phone	phone
+📲	mobile phone with rightwards arrow at left
+💻	personal computer	computer pc
+⌨️	keyboard
+🖥️	desktop computer	computer pc
+🖨️	printer
+🖱️	three button mouse
+🖲️	trackball
+💽	minidisc
+💾	floppy disk
+💿	optical disc
+📀	dvd
+🧮	abacus
+🎥	movie camera
+🎞️	film frames
+📽️	film projector
+🎬	clapper board
+📺	television
+📷	camera	photo
+📸	camera with flash	photo
+📹	video camera
+📼	videocassette
+🔍	left-pointing magnifying glass	search find
+🔎	right-pointing magnifying glass	search find
+🕯️	candle
+💡	electric light bulb
+🔦	electric torch
+🏮	izakaya lantern
+🪔	diya lamp
+☎️	telephone
+📞	telephone receiver
+📟	pager
+📠	fax machine
+🔋	battery
+🪫	low battery
+🔌	electric plug
+📻	radio
+🎙️	studio microphone
+🎚️	level slider
+🎛️	control knobs
+🎤	microphone
+🎧	headphone
+🎼	musical score
+🎵	musical note	song
+🎶	multiple musical notes	song
+🎷	saxophone
+🎸	guitar
+🎹	musical keyboard
+🎺	trumpet
+🎻	violin
+🪕	banjo
+🥁	drum with drumsticks
+🪘	long drum
+🪗	accordion
+🪇	maracas
+🪈	flute
+🔇	speaker with cancellation stroke
+🔈	speaker
+🔉	speaker with one sound wave
+🔊	speaker with three sound waves
+📢	public address loudspeaker
+📣	cheering megaphone
+📯	postal horn
+🔔	bell	notification alarm
+🔕	bell with cancellation stroke
+⏰	alarm clock
+⏱️	stopwatch
+⏲️	timer clock
+⏳	hourglass with flowing sand
+⌛	hourglass
+🕰️	mantelpiece clock
+💰	money bag	money cash dollar rich
+🪙	coin
+💴	banknote with yen sign
+💵	banknote with dollar sign	money cash dollar rich
+💶	banknote with euro sign
+💷	banknote with pound sign
+💸	money with wings	money cash dollar rich
+💹	chart with upwards trend and yen sign
+🧾	receipt
+💳	credit card
+💎	gem stone
+⚖️	scales
+🪜	ladder
+🧰	toolbox
+🪛	screwdriver
+🔧	wrench
+🔨	hammer
+🔩	nut and bolt
+⚒️	hammer and pick
+🛠️	hammer and wrench
+⛏️	pick
+🪚	carpentry saw
+⚙️	gear
+🗜️	compression
+🪤	mouse trap
+🔗	link symbol
+⛓️	chains
+🪝	hook
+🧲	magnet
+💣	bomb
+🪓	axe
+🗡️	dagger knife
+⚔️	crossed swords
+🛡️	shield
+🪃	boomerang
+🏹	bow and arrow
+🚬	smoking symbol
+⚰️	coffin
+🪦	headstone
+⚱️	funeral urn
+📿	prayer beads
+🧿	nazar amulet
+🪬	hamsa
+⚗️	alembic
+🔭	telescope
+🔬	microscope
+🩹	adhesive bandage
+💊	pill
+🩺	stethoscope
+🩻	x-ray
+🩼	crutch
+💉	syringe
+🩸	drop of blood
+🧬	dna double helix
+🧪	test tube
+🧫	petri dish
+🚪	door
+🪞	mirror
+🪟	window
+🛏️	bed
+🛋️	couch and lamp
+🪑	chair
+🚽	toilet
+🪠	plunger
+🚿	shower
+🛁	bathtub
+🪒	razor
+🧴	lotion bottle
+🧷	safety pin
+🧹	broom
+🧺	basket
+🧻	roll of paper
+🧼	bar of soap
+🧽	sponge
+🪣	bucket
+🫧	bubbles
+🪥	toothbrush
+🛒	shopping trolley
+🗑️	wastebasket	delete bin trash
+🔑	key
+🗝️	old key
+🔐	closed lock with key	private secure
+🔏	lock with ink pen
+🔒	lock	private secure
+🔓	open lock
+📚	books
+📒	ledger
+📓	notebook
+📔	notebook with decorative cover
+📕	closed book
+📖	open book
+📗	green book
+📘	blue book
+📙	orange book
+📜	scroll
+📃	page with curl
+📄	page facing up
+📰	newspaper
+🗞️	rolled-up newspaper
+📑	bookmark tabs
+🔖	bookmark
+🏷️	label
+📧	e-mail symbol
+✉️	envelope
+📨	incoming envelope
+📩	envelope with downwards arrow above
+📤	outbox tray
+📥	inbox tray
+📦	package
+📫	closed mailbox with raised flag
+📪	closed mailbox with lowered flag
+📬	open mailbox with raised flag
+📭	open mailbox with lowered flag
+📮	postbox
+🗳️	ballot box with ballot
+✏️	pencil
+✒️	black nib
+🖊️	lower left ballpoint pen
+🖋️	lower left fountain pen
+🖌️	lower left paintbrush
+🖍️	lower left crayon
+📝	memo
+💼	briefcase
+📁	file folder
+📂	open file folder
+🗂️	card index dividers
+📅	calendar	date
+📆	tear-off calendar	date
+🗒️	spiral note pad
+🗓️	spiral calendar pad
+📇	card index
+📈	chart with upwards trend
+📉	chart with downwards trend
+📊	bar chart
+📋	clipboard
+📌	pushpin	location pin
+📍	round pushpin	location pin
+📎	paperclip
+🖇️	linked paperclips
+📏	straight ruler
+📐	triangular ruler
+✂️	black scissors
+🗃️	card file box
+🗄️	file cabinet
+🪪	identification card
+👓	eyeglasses
+🕶️	dark sunglasses
+🥽	goggles
+🥼	lab coat
+🦺	safety vest
+👔	necktie
+👕	t-shirt
+👖	jeans
+🧣	scarf
+🧤	gloves
+🧥	coat
+🧦	socks
+👗	dress
+👘	kimono
+🥻	sari
+🩱	one-piece swimsuit
+🩲	briefs
+🩳	shorts
+🩴	thong sandal
+👙	bikini
+👚	womans clothes
+🪭	folding hand fan
+👛	purse
+👜	handbag
+👝	pouch
+🛍️	shopping bags
+🎒	school satchel
+👞	mans shoe
+👟	athletic shoe
+🥾	hiking boot
+🥿	flat shoe
+👠	high-heeled shoe
+👡	womans sandal
+👢	womans boots
+🩰	ballet shoes
+🪮	hair pick
+👑	crown
+👒	womans hat
+🎩	top hat
+🎓	graduation cap
+🧢	billed cap
+🪖	military helmet
+⛑️	helmet with white cross
+💄	lipstick
+💍	ring
+📡	satellite antenna
+🛗	elevator
+🦯	probing cane
+🧯	fire extinguisher
+🪧	placard
+🕐	clock face one oclock
+🕑	clock face two oclock
+🕒	clock face three oclock
+🕓	clock face four oclock
+🕔	clock face five oclock
+🕕	clock face six oclock
+🕖	clock face seven oclock
+🕗	clock face eight oclock
+🕘	clock face nine oclock
+🕙	clock face ten oclock
+🕚	clock face eleven oclock
+🕛	clock face twelve oclock
+🕜	clock face one-thirty
+🕝	clock face two-thirty
+🕞	clock face three-thirty
+🕟	clock face four-thirty
+🕠	clock face five-thirty
+🕡	clock face six-thirty
+🕢	clock face seven-thirty
+🕣	clock face eight-thirty
+🕤	clock face nine-thirty
+🕥	clock face ten-thirty
+🕦	clock face eleven-thirty
+🕧	clock face twelve-thirty
+# Symbols
+✅	check mark button	yes done check tick ok
+✔️	check mark	yes done check tick ok
+☑️	ballot box with check	yes done check tick ok
+❌	cross mark	no wrong delete
+❎	negative squared cross mark
+➕	heavy plus sign
+➖	heavy minus sign
+➗	heavy division sign
+✖️	multiplication sign	no wrong delete
+🟰	heavy equals sign
+♾️	permanent paper sign
+‼️	double exclamation mark
+⁉️	exclamation question mark
+❓	black question mark ornament
+❔	white question mark ornament
+❕	white exclamation mark ornament
+❗	heavy exclamation mark symbol
+〰️	wavy dash
+💱	currency exchange
+💲	heavy dollar sign
+™️	trade mark sign
+©️	copyright sign
+®️	registered sign
+➡️	black rightwards arrow
+⬅️	leftwards black arrow
+⬆️	upwards black arrow
+⬇️	downwards black arrow
+↖️	north west arrow
+↗️	north east arrow
+↘️	south east arrow
+↙️	south west arrow
+↔️	left right arrow
+↕️	up down arrow
+↩️	leftwards arrow with hook
+↪️	rightwards arrow with hook
+⤴️	arrow pointing rightwards then curving upwards
+⤵️	arrow pointing rightwards then curving downwards
+🔃	clockwise downwards and upwards open circle arrows
+🔄	anticlockwise downwards and upwards open circle arrows
+🔙	back with leftwards arrow above
+🔚	end with leftwards arrow above
+🔛	on with exclamation mark with left right arrow above
+🔜	soon with rightwards arrow above
+🔝	top with upwards arrow above
+🔀	twisted rightwards arrows
+🔁	clockwise rightwards and leftwards open circle arrows
+🔂	clockwise rightwards and leftwards open circle arrows with circled one overlay
+▶️	play button
+⏩	black right-pointing double triangle
+⏭️	black right-pointing double triangle with vertical bar
+⏯️	black right-pointing triangle with double vertical bar
+◀️	reverse button
+⏪	black left-pointing double triangle
+⏮️	black left-pointing double triangle with vertical bar
+🔼	up-pointing small red triangle
+⏫	black up-pointing double triangle
+🔽	down-pointing small red triangle
+⏬	black down-pointing double triangle
+⏸️	double vertical bar
+⏹️	black square for stop
+⏺️	black circle for record
+⏏️	eject symbol
+🎦	cinema
+🔅	low brightness symbol
+🔆	high brightness symbol
+📶	antenna with bars
+🛜	wireless
+📳	vibration mode
+📴	mobile phone off
+🔴	large red circle
+🟠	large orange circle
+🟡	large yellow circle
+🟢	large green circle
+🔵	large blue circle
+🟣	large purple circle
+🟤	large brown circle
+⚫	black circle
+⚪	white circle
+🟥	large red square
+🟧	large orange square
+🟨	large yellow square
+🟩	large green square
+🟦	large blue square
+🟪	large purple square
+🟫	large brown square
+⬛	black square
+⬜	white square
+🔶	large orange diamond
+🔷	large blue diamond
+🔸	small orange diamond
+🔹	small blue diamond
+🔺	up-pointing red triangle
+🔻	down-pointing red triangle
+💠	diamond shape with a dot inside
+🔘	radio button
+🔲	black square button
+🔳	white square button
+⚠️	warning sign	caution
+🚸	children crossing
+⛔	no entry
+🚫	no entry sign
+🚳	no bicycles
+🚭	no smoking symbol
+🚯	do not litter symbol
+🚱	non-potable water symbol
+🚷	no pedestrians
+📵	no mobile phones
+🔞	no one under eighteen symbol
+☢️	radioactive sign
+☣️	biohazard sign
+♻️	black universal recycling symbol
+⚜️	fleur-de-lis
+🔱	trident emblem
+📛	name badge
+🔰	japanese symbol for beginner
+⭕	heavy large circle
+➰	curly loop
+➿	double curly loop
+〽️	part alternation mark
+✳️	eight spoked asterisk
+✴️	eight pointed black star
+❇️	sparkle
+🏧	automated teller machine
+🚮	put litter in its place symbol
+🚰	potable water symbol
+♿	wheelchair symbol
+🚹	mens symbol
+🚺	womens symbol
+🚻	restroom
+🚼	baby symbol
+🚾	water closet
+🛂	passport control
+🛃	customs
+🛄	baggage claim
+🛅	left luggage
+🛐	place of worship
+⚛️	atom symbol
+🕉️	om symbol
+✡️	star of david
+☸️	wheel of dharma
+☯️	yin yang
+✝️	latin cross
+☦️	orthodox cross
+☪️	star and crescent	islam muslim
+☮️	peace symbol
+🕎	menorah with nine branches
+🔯	six pointed star with middle dot
+🪯	khanda
+♈	aries
+♉	taurus
+♊	gemini
+♋	cancer
+♌	leo
+♍	virgo
+♎	libra
+♏	scorpius
+♐	sagittarius
+♑	capricorn
+♒	aquarius
+♓	pisces
+⛎	ophiuchus
+♀️	female sign
+♂️	male sign
+⚧️	male with stroke and male and female sign
+⚕️	staff of aesculapius
+🔟	keycap ten
+🔠	input symbol for latin capital letters
+🔡	input symbol for latin small letters
+🔢	input symbol for numbers
+🔣	input symbol for symbols
+🔤	input symbol for latin letters
+🅰️	negative squared latin capital letter a
+🆎	negative squared ab
+🅱️	negative squared latin capital letter b
+🆑	squared cl
+🆒	squared cool
+🆓	squared free
+ℹ️	information source
+🆔	squared id
+Ⓜ️	circled latin capital letter m
+🆕	squared new
+🆖	squared ng
+🅾️	negative squared latin capital letter o
+🆗	squared ok
+🅿️	negative squared latin capital letter p
+🆘	squared sos
+🆙	squared up with exclamation mark
+🆚	squared vs
+🈁	squared katakana koko
+🈂️	squared katakana sa
+🈷️	squared cjk unified ideograph-6708
+🈶	squared cjk unified ideograph-6709
+🈯	squared cjk unified ideograph-6307
+🉐	circled ideograph advantage
+🈹	squared cjk unified ideograph-5272
+🈚	squared cjk unified ideograph-7121
+🈲	squared cjk unified ideograph-7981
+🉑	circled ideograph accept
+🈸	squared cjk unified ideograph-7533
+🈴	squared cjk unified ideograph-5408
+🈳	squared cjk unified ideograph-7a7a
+㊗️	circled ideograph congratulation
+㊙️	circled ideograph secret
+🈺	squared cjk unified ideograph-55b6
+🈵	squared cjk unified ideograph-6e80
+0️⃣	keycap zero	number 0
+1️⃣	keycap one	number 1
+2️⃣	keycap two	number 2
+3️⃣	keycap three	number 3
+4️⃣	keycap four	number 4
+5️⃣	keycap five	number 5
+6️⃣	keycap six	number 6
+7️⃣	keycap seven	number 7
+8️⃣	keycap eight	number 8
+9️⃣	keycap nine	number 9
+#️⃣	keycap number	number #
+*️⃣	keycap asterisk	number *
+# Flags
+🏁	chequered flag
+🚩	triangular flag on post
+🎌	crossed flags
+🏴	waving black flag
+🏳️	waving white flag
+🏳️‍🌈	rainbow flag	pride
+🏳️‍⚧️	transgender flag	pride
+🏴‍☠️	pirate flag

@@ -1,0 +1,564 @@
+# Punctuation
+–	en dash	dash
+—	em dash	long dash
+…	horizontal ellipsis	dots three
+•	bullet	dot point list
+·	middle dot	dot
+‣	triangular bullet
+◦	white bullet
+⁃	hyphen bullet
+“	left double quotation mark	quote quotation
+”	right double quotation mark	quote quotation
+„	double low-9 quotation mark	quote quotation
+‘	left single quotation mark	quote apostrophe
+’	right single quotation mark	quote apostrophe
+‚	single low-9 quotation mark	quote apostrophe
+«	left-pointing double angle quotation mark	quote quotation
+»	right-pointing double angle quotation mark	quote quotation
+‹	single left-pointing angle quotation mark
+›	single right-pointing angle quotation mark
+¿	inverted question mark
+¡	inverted exclamation mark
+′	prime
+″	double prime
+§	section	paragraph law
+¶	pilcrow	paragraph
+†	dagger
+‡	double dagger
+※	reference mark
+⁂	asterism
+№	numero	number
+¦	broken bar
+¬	not
+¯	macron
+‗	double low line
+「	left corner bracket
+」	right corner bracket
+『	left white corner bracket
+』	right white corner bracket
+【	left lenticular bracket
+】	right lenticular bracket
+〈	left angle bracket
+〉	right angle bracket
+《	left double angle bracket
+》	right double angle bracket
+⸺	two-em dash
+# Currency
+$	dollar	usd money
+€	euro	eur money
+£	pound	gbp money
+¥	yen	yen yuan money
+₹	indian rupee	inr india money
+৳	bengali taka	taka bdt bangladesh money
+¢	cent
+₩	won
+₽	ruble	rub russia
+₿	bitcoin	btc crypto
+₺	turkish lira	try turkey
+₴	hryvnia
+₪	new sheqel
+₫	dong
+₱	peso
+₦	naira
+₲	guarani
+₡	colon
+₭	kip
+₮	tugrik
+₸	tenge
+₼	manat
+₾	lari
+ƒ	small letter f with hook
+¤	currency
+# Math
++	plus	add
+−	minus	subtract
+×	multiplication	times multiply
+÷	division	divide
+=	equals	equal
+≠	not equal to	not equal
+≈	almost equal to	approximately about
+±	plus-minus
+≤	less-than or equal to	less or equal
+≥	greater-than or equal to	greater or equal
+<	less than
+>	greater than
+∞	infinity	endless
+√	square root	root
+∛	cube root
+°	degree	degrees temperature
+%	percent
+‰	per mille
+‱	per ten thousand
+∑	n-ary summation	sum total
+∏	n-ary product
+∫	integral
+∂	partial differential
+∆	increment
+∇	nabla
+∈	element of
+∉	not an element of
+∋	contains as member
+∩	intersection
+∪	union
+⊂	subset of
+⊃	superset of
+⊆	subset of or equal to
+⊇	superset of or equal to
+∅	empty set
+∀	for all
+∃	there exists
+∄	there does not exist
+∧	logical and
+∨	logical or
+⊥	up tack
+∠	angle
+∥	parallel to
+≅	approximately equal to
+≡	identical to
+∝	proportional to
+∴	therefore
+∵	because
+≪	much less-than
+≫	much greater-than
+⊕	circled plus
+⊗	circled times
+≃	asymptotically equal to
+ℏ	planck constant over two pi
+ℕ	double-struck capital n
+ℤ	double-struck capital z
+ℚ	double-struck capital q
+ℝ	double-struck capital r
+ℂ	double-struck capital c
+¹	superscript one
+²	superscript two	squared
+³	superscript three	cubed
+⁰	superscript zero
+⁴	superscript four
+⁵	superscript five
+⁶	superscript six
+⁷	superscript seven
+⁸	superscript eight
+⁹	superscript nine
+⁺	superscript plus
+⁻	superscript minus
+⁼	superscript equals
+⁽	superscript left parenthesis
+⁾	superscript right parenthesis
+ⁿ	superscript small letter n
+₀	subscript zero
+₁	subscript one
+₂	subscript two
+₃	subscript three
+₄	subscript four
+₅	subscript five
+₆	subscript six
+₇	subscript seven
+₈	subscript eight
+₉	subscript nine
+¼	vulgar fraction one quarter	quarter
+½	vulgar fraction one half	half
+¾	vulgar fraction three quarters
+⅓	vulgar fraction one third
+⅔	vulgar fraction two thirds
+⅛	vulgar fraction one eighth
+⅜	vulgar fraction three eighths
+⅝	vulgar fraction five eighths
+⅞	vulgar fraction seven eighths
+# Arrows
+←	leftwards arrow	left
+↑	upwards arrow	up
+→	rightwards arrow	right
+↓	downwards arrow	down
+⇐	leftwards double arrow
+⇑	upwards double arrow
+⇒	rightwards double arrow
+⇓	downwards double arrow
+⇔	left right double arrow
+⇕	up down double arrow
+↰	upwards arrow with tip leftwards
+↱	upwards arrow with tip rightwards
+↵	downwards arrow with corner leftwards
+↺	anticlockwise open circle arrow
+↻	clockwise open circle arrow
+⇄	rightwards arrow over leftwards arrow
+⇅	upwards arrow leftwards of downwards arrow
+⇆	leftwards arrow over rightwards arrow
+➜	heavy round-tipped rightwards arrow
+➝	triangle-headed rightwards arrow
+➞	heavy triangle-headed rightwards arrow
+➤	rightwards arrowhead
+➳	white-feathered rightwards arrow
+⇧	upwards white arrow	key keyboard mac
+⇦	leftwards white arrow
+⇨	rightwards white arrow
+⇩	downwards white arrow
+↳	downwards arrow with tip rightwards
+↲	downwards arrow with tip leftwards
+# Shapes
+★	star	rating favourite
+☆	white star	rating favourite
+✦	four pointed star
+✧	white four pointed star
+✩	stress outlined white star
+✪	circled white star
+✫	open centre star
+✯	pinwheel star
+✰	shadowed white star
+✶	six pointed star
+✷	eight pointed rectilinear star
+✸	heavy eight pointed rectilinear star
+✿	florette
+❀	white florette
+❁	eight petalled outlined florette
+❃	heavy teardrop-spoked pinwheel asterisk
+❊	eight teardrop-spoked propeller asterisk
+♡	white heart suit	love
+♢	white diamond suit
+♤	white spade suit
+♧	white club suit
+●	circle
+○	white circle
+◉	fisheye
+◎	bullseye
+◍	circle with vertical fill
+◐	circle with left half black
+◑	circle with right half black
+■	square
+□	white square
+▪	small square
+▫	white small square
+▢	white square with rounded corners
+▲	up-pointing triangle
+△	white up-pointing triangle
+▼	down-pointing triangle
+▽	white down-pointing triangle
+▷	white right-pointing triangle
+◁	white left-pointing triangle
+◆	diamond
+◇	white diamond
+◈	white diamond containing small diamond
+⬢	hexagon
+⬡	white hexagon
+❖	diamond minus white x
+✓	check mark	tick yes done
+✗	cross mark	cross x no
+✘	heavy ballot x	cross x no
+☐	ballot box	box todo
+☒	ballot box with x	box todo
+▀	upper half block
+▄	lower half block
+█	full block	bar progress
+░	light shade	bar progress
+▒	medium shade	bar progress
+▓	dark shade	bar progress
+─	line light horizontal
+│	line light vertical
+┌	line light down and right
+┐	line light down and left
+└	line light up and right
+┘	line light up and left
+├	line light vertical and right
+┤	line light vertical and left
+┬	line light down and horizontal
+┴	line light up and horizontal
+┼	line light vertical and horizontal
+═	line double horizontal
+║	line double vertical
+╔	line double down and right
+╗	line double down and left
+╚	line double up and right
+╝	line double up and left
+# Greek letters
+α	greek small letter alpha
+β	greek small letter beta
+γ	greek small letter gamma
+δ	greek small letter delta
+ε	greek small letter epsilon
+ζ	greek small letter zeta
+η	greek small letter eta
+θ	greek small letter theta
+ι	greek small letter iota
+κ	greek small letter kappa
+λ	greek small letter lamda
+μ	greek small letter mu
+ν	greek small letter nu
+ξ	greek small letter xi
+ο	greek small letter omicron
+π	greek small letter pi	math
+ρ	greek small letter rho
+ς	greek small letter final sigma
+σ	greek small letter sigma
+τ	greek small letter tau
+υ	greek small letter upsilon
+φ	greek small letter phi
+χ	greek small letter chi
+ψ	greek small letter psi
+ω	greek small letter omega
+Α	greek capital letter alpha
+Β	greek capital letter beta
+Γ	greek capital letter gamma
+Δ	greek capital letter delta
+Ε	greek capital letter epsilon
+Ζ	greek capital letter zeta
+Η	greek capital letter eta
+Θ	greek capital letter theta
+Ι	greek capital letter iota
+Κ	greek capital letter kappa
+Λ	greek capital letter lamda
+Μ	greek capital letter mu
+Ν	greek capital letter nu
+Ξ	greek capital letter xi
+Ο	greek capital letter omicron
+Π	greek capital letter pi
+Ρ	greek capital letter rho
+Σ	greek capital letter sigma	sum total
+Τ	greek capital letter tau
+Υ	greek capital letter upsilon
+Φ	greek capital letter phi
+Χ	greek capital letter chi
+Ψ	greek capital letter psi
+Ω	greek capital letter omega	ohm
+# Latin letters
+à	small letter a with grave
+á	small letter a with acute
+â	small letter a with circumflex
+ã	small letter a with tilde
+ä	small letter a with diaeresis
+å	small letter a with ring above
+æ	small letter ae
+ā	small letter a with macron
+ă	small letter a with breve
+ą	small letter a with ogonek
+ç	small letter c with cedilla
+ć	small letter c with acute
+ĉ	small letter c with circumflex
+č	small letter c with caron
+ď	small letter d with caron
+đ	small letter d with stroke
+è	small letter e with grave
+é	small letter e with acute
+ê	small letter e with circumflex
+ë	small letter e with diaeresis
+ē	small letter e with macron
+ė	small letter e with dot above
+ę	small letter e with ogonek
+ě	small letter e with caron
+ğ	small letter g with breve
+ì	small letter i with grave
+í	small letter i with acute
+î	small letter i with circumflex
+ï	small letter i with diaeresis
+ī	small letter i with macron
+ı	small letter dotless i
+ł	small letter l with stroke
+ñ	small letter n with tilde
+ń	small letter n with acute
+ň	small letter n with caron
+ò	small letter o with grave
+ó	small letter o with acute
+ô	small letter o with circumflex
+õ	small letter o with tilde
+ö	small letter o with diaeresis
+ø	small letter o with stroke
+ō	small letter o with macron
+ő	small letter o with double acute
+œ	small ligature oe
+ř	small letter r with caron
+ś	small letter s with acute
+ş	small letter s with cedilla
+š	small letter s with caron
+ß	small letter sharp s
+ť	small letter t with caron
+ù	small letter u with grave
+ú	small letter u with acute
+û	small letter u with circumflex
+ü	small letter u with diaeresis
+ū	small letter u with macron
+ů	small letter u with ring above
+ű	small letter u with double acute
+ý	small letter y with acute
+ÿ	small letter y with diaeresis
+ź	small letter z with acute
+ż	small letter z with dot above
+ž	small letter z with caron
+ð	small letter eth
+þ	small letter thorn
+À	capital letter a with grave
+Á	capital letter a with acute
+Â	capital letter a with circumflex
+Ã	capital letter a with tilde
+Ä	capital letter a with diaeresis
+Å	capital letter a with ring above
+Æ	capital letter ae
+Ą	capital letter a with ogonek
+Ç	capital letter c with cedilla
+Ć	capital letter c with acute
+Č	capital letter c with caron
+È	capital letter e with grave
+É	capital letter e with acute
+Ê	capital letter e with circumflex
+Ë	capital letter e with diaeresis
+Ę	capital letter e with ogonek
+Ğ	capital letter g with breve
+İ	capital letter i with dot above
+Ł	capital letter l with stroke
+Ñ	capital letter n with tilde
+Ń	capital letter n with acute
+Ò	capital letter o with grave
+Ó	capital letter o with acute
+Ô	capital letter o with circumflex
+Õ	capital letter o with tilde
+Ö	capital letter o with diaeresis
+Ø	capital letter o with stroke
+Œ	capital ligature oe
+Ř	capital letter r with caron
+Ś	capital letter s with acute
+Ş	capital letter s with cedilla
+Š	capital letter s with caron
+Ù	capital letter u with grave
+Ú	capital letter u with acute
+Û	capital letter u with circumflex
+Ü	capital letter u with diaeresis
+Ý	capital letter y with acute
+Ź	capital letter z with acute
+Ż	capital letter z with dot above
+Ž	capital letter z with caron
+Ð	capital letter eth
+Þ	capital letter thorn
+# Numbers
+①	circled digit one
+②	circled digit two
+③	circled digit three
+④	circled digit four
+⑤	circled digit five
+⑥	circled digit six
+⑦	circled digit seven
+⑧	circled digit eight
+⑨	circled digit nine
+⑩	circled number ten
+⑪	circled number eleven
+⑫	circled number twelve
+⑬	circled number thirteen
+⑭	circled number fourteen
+⑮	circled number fifteen
+⑯	circled number sixteen
+⑰	circled number seventeen
+⑱	circled number eighteen
+⑲	circled number nineteen
+⑳	circled number twenty
+⓪	circled digit zero
+❶	dingbat negative circled digit one
+❷	dingbat negative circled digit two
+❸	dingbat negative circled digit three
+❹	dingbat negative circled digit four
+❺	dingbat negative circled digit five
+❻	dingbat negative circled digit six
+❼	dingbat negative circled digit seven
+❽	dingbat negative circled digit eight
+❾	dingbat negative circled digit nine
+❿	dingbat negative circled number ten
+Ⅰ	roman numeral one
+Ⅱ	roman numeral two
+Ⅲ	roman numeral three
+Ⅳ	roman numeral four
+Ⅴ	roman numeral five
+Ⅵ	roman numeral six
+Ⅶ	roman numeral seven
+Ⅷ	roman numeral eight
+Ⅸ	roman numeral nine
+Ⅹ	roman numeral ten
+Ⅺ	roman numeral eleven
+Ⅻ	roman numeral twelve
+ⅰ	small roman numeral one
+ⅱ	small roman numeral two
+ⅲ	small roman numeral three
+ⅳ	small roman numeral four
+ⅴ	small roman numeral five
+ⅵ	small roman numeral six
+ⅶ	small roman numeral seven
+ⅷ	small roman numeral eight
+ⅸ	small roman numeral nine
+ⅹ	small roman numeral ten
+ⅺ	small roman numeral eleven
+ⅻ	small roman numeral twelve
+Ⓐ	circled capital letter a
+Ⓑ	circled capital letter b
+Ⓒ	circled capital letter c
+Ⓓ	circled capital letter d
+Ⓔ	circled capital letter e
+Ⓕ	circled capital letter f
+Ⓖ	circled capital letter g
+Ⓗ	circled capital letter h
+Ⓘ	circled capital letter i
+Ⓙ	circled capital letter j
+Ⓚ	circled capital letter k
+Ⓛ	circled capital letter l
+Ⓝ	circled capital letter n
+Ⓞ	circled capital letter o
+Ⓟ	circled capital letter p
+Ⓠ	circled capital letter q
+Ⓡ	circled capital letter r
+Ⓢ	circled capital letter s
+Ⓣ	circled capital letter t
+Ⓤ	circled capital letter u
+Ⓥ	circled capital letter v
+Ⓦ	circled capital letter w
+Ⓧ	circled capital letter x
+Ⓨ	circled capital letter y
+Ⓩ	circled capital letter z
+# Other
+©	copyright	c
+®	registered	r
+™	trade mark	trademark tm
+℠	service mark
+℗	sound recording copyright
+℃	degree celsius	temperature
+℉	degree fahrenheit	temperature
+Ω	ohm
+µ	micro
+℅	care of
+ℓ	script small l
+℮	estimated symbol
+⌘	place of interest	key keyboard mac
+⌥	option key	key keyboard mac
+⏎	return symbol	key keyboard mac
+⌫	erase to the left	key keyboard mac
+⌦	erase to the right
+⏻	power	on off
+♪	eighth note	music song
+♫	beamed eighth notes	music song
+♬	beamed sixteenth notes	music song
+♭	music flat
+♮	music natural
+♯	music sharp
+☏	white telephone	phone
+✎	lower right pencil
+✐	upper right pencil
+✇	tape drive
+☥	ankh
+☨	cross of lorraine
+⚥	male and female
+☺	white smiling face
+☻	smiling face
+♔	white chess king
+♕	white chess queen
+♖	white chess rook
+♗	white chess bishop
+♘	white chess knight
+♙	white chess pawn
+♚	chess king
+♛	chess queen
+♜	chess rook
+♝	chess bishop
+♞	chess knight
+⚀	die face-1
+⚁	die face-2
+⚂	die face-3
+⚃	die face-4
+⚄	die face-5
+⚅	die face-6
+⚐	white flag
+⚑	flag
+✠	maltese cross
+❅	tight trifoliate snowflake
+❆	heavy chevron snowflake
