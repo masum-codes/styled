@@ -41,11 +41,21 @@ pub fn with_top(work: Rect, top: f32, kept: f32) -> Rect {
     let more = kept.min(work.y - top).max(0.0);
     rect(work.x, work.y - more, work.w, work.h + more)
 }
+fn shared(a: Rect, b: Rect) -> f32 {
+    (a.right().min(b.right()) - a.x.max(b.x)).max(0.0) * (a.bottom().min(b.bottom()) - a.y.max(b.y)).max(0.0)
+}
+/// Whether the windows above hide one, so that nobody has it in view any more.
+pub fn hidden(r: Rect, above: &[Rect]) -> bool {
+    above.iter().any(|a| shared(*a, r) > 0.5 * r.w * r.h)
+}
+/// Whether a part is one that is taken already. Whoever puts a window there begins anew.
+pub fn taken(new: Rect, seats: &[Rect]) -> bool {
+    seats.iter().any(|s| shared(new, *s) > 0.1 * (new.w * new.h).min(s.w * s.h))
+}
 /// Whether an open window would fill the parts beside a new one that nobody has chosen anything for.
 /// `seat`: the part it was put in itself, if it was. There it stays, also when it was made a little larger or smaller.
 pub fn in_the_way(new: Rect, r: Rect, seat: Option<Rect>) -> bool {
-    let both = |a: Rect, b: Rect| (a.right().min(b.right()) - a.x.max(b.x)).max(0.0) * (a.bottom().min(b.bottom()) - a.y.max(b.y)).max(0.0);
-    let seated = seat.is_some_and(|s| both(s, r) > 0.6 * (s.w * s.h).max(r.w * r.h));
+    let seated = seat.is_some_and(|s| shared(s, r) > 0.6 * (s.w * s.h).max(r.w * r.h));
     let under = r.x >= new.x - 4.0 && r.y >= new.y - 4.0 && r.right() <= new.right() + 4.0 && r.bottom() <= new.bottom() + 4.0;
     !seated && !under
 }
@@ -135,6 +145,14 @@ mod tests {
     use super::*;
     const WORK: Rect = Rect { x: -1366.0, y: 40.0, w: 1366.0, h: 728.0 };
 
+    #[test]
+    fn a_split_from_before_does_not_come_back() {
+        let (left, right) = (rect(0.0, 0.0, 960.0, 1080.0), rect(960.0, 0.0, 960.0, 1080.0));
+        assert!(hidden(right, &[rect(0.0, 0.0, 1920.0, 1080.0)]) && hidden(right, &[rect(900.0, 100.0, 900.0, 800.0)]));
+        assert!(!hidden(right, &[left]) && !hidden(right, &[rect(300.0, 200.0, 900.0, 600.0)]), "most of it is still seen");
+        assert!(!taken(left, &[right]) && !taken(left, &[]), "the second one goes beside the first");
+        assert!(taken(left, &[left, right]) && taken(rect(0.0, 0.0, 1280.0, 1080.0), &[right]));
+    }
     #[test]
     fn the_other_part_is_left_empty() {
         let (left, right) = (rect(0.0, 0.0, 960.0, 1080.0), rect(960.0, 0.0, 960.0, 1080.0));

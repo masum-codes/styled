@@ -349,6 +349,20 @@ impl Palette {
         self
     }
 
+    /// Shadows for a wallpaper of that colour on average. Black ones are right on a dark one, on a light one they look
+    /// like dirt: there they are weaker, and a dark shade of its own colour.
+    pub fn over(mut self, wall: Color) -> Self {
+        let (s, on) = (self.shadow, Self::black_over(wall));
+        let own = if s.r.max(s.g).max(s.b) > 0.0 { s } else { on };
+        self.shadow = own.alpha(s.a * on.a);
+        self
+    }
+    /// What becomes of a black shadow there, and how much of its strength is left.
+    pub fn black_over(wall: Color) -> Color {
+        let light = ((0.2126 * wall.r + 0.7152 * wall.g + 0.0722 * wall.b - 0.2) / 0.55).clamp(0.0, 1.0);
+        Color::BLACK.mix(wall.mix(Color::BLACK, 0.72), light).alpha(1.0 - 0.62 * light)
+    }
+
     /// The edge of the glass: from top to bottom, or from corner to corner where those catch the light.
     pub fn edge(&self) -> ([(f32, Color); 4], bool) {
         let (a, b, g) = (self.rim, self.rim_low, self.glint);
@@ -373,6 +387,19 @@ impl Palette {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shadows_suit_the_wallpaper() {
+        for dark in [true, false] {
+            let p = Palette::new(dark, rgb(0x7aa2f7), 0.5);
+            assert_eq!(p.clone().over(rgb(0x101418)).shadow, p.shadow, "nothing changes on a dark one");
+            let (mid, light) = (p.clone().over(rgb(0x7a7090)).shadow, p.clone().over(rgb(0xf0e6f4)).shadow);
+            assert!(mid.a < p.shadow.a && light.a < mid.a && light.a > 0.3 * p.shadow.a, "{mid:?} {light:?}");
+            assert!(light.g < light.r && light.r < 0.4, "a dark shade of its colour: {light:?}");
+        }
+        let neon = Palette::new(true, rgb(0x7aa2f7), 0.5).finish(Finish::Neon);
+        let on = neon.clone().over(Color::WHITE).shadow;
+        assert_eq!((on.r, on.g, on.b), (neon.shadow.r, neon.shadow.g, neon.shadow.b), "that glows in its own colour");
+    }
     #[test]
     fn hsl_round_trip() {
         for c in [0x336699, 0xffcc00, 0x10ff80, 0x7f7f7f, 0xd76689] {

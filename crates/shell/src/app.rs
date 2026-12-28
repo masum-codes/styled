@@ -1692,11 +1692,16 @@ impl App {
                 }
             }
             Msg::Wallpaper(small, accent, blurred) => {
+                let ground = jobs::mean(&small);
+                let other = jobs::other_ground(st.ground, ground);
+                if other {
+                    st.ground = Some(ground);
+                }
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
                 let accent = accent.unwrap_or(styled_core::color::rgb(0x7aa2f7));
                 let glass = !self.walls.is_empty();
-                if accent != st.accent || glass {
+                if accent != st.accent || glass || other {
                     st.accent = accent;
                     self.look();
                     self.restyle();
@@ -1708,6 +1713,8 @@ impl App {
                     self.set(|c| c.wall.before = p);
                 }
             }
+            Msg::WallThere => self.wallpaper(),
+            Msg::LockStays => self.say(tr("The lock screen keeps its picture"), tr("Windows did not take another one")),
             Msg::WallGone => self.set(|c| (c.wall.picture, c.wall.before) = Default::default()),
             Msg::Wallpapers(v) => {
                 st.wallpapers = v;
@@ -1745,7 +1752,9 @@ impl App {
             },
             reduced: !cfg.look.moves(sys.animations),
         };
-        self.st.pal = Palette::new(dark, accent, cfg.look.tint).finish(cfg.look.finish);
+        let pal = Palette::new(dark, accent, cfg.look.tint).finish(cfg.look.finish);
+        self.st.pal = self.st.ground.map_or(pal, |g| pal.over(g));
+        self.gfx.air.set(self.st.ground.map_or(Color::BLACK, Palette::black_over));
     }
     /// Without transparency in Windows there is nothing to blur.
     pub fn solid(&self) -> bool {
@@ -1769,7 +1778,7 @@ impl App {
     pub fn wallpaper(&self) {
         let v = if self.wallpaper_glass() { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
         let main = self.screens.first().map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
-        jobs::wallpaper(&self.link, main, v);
+        jobs::wallpaper(&self.link, main, v, crate::wall::shown(&self.st.cfg.wall));
     }
 
     fn monitors(&self) -> Vec<util::Monitor> {

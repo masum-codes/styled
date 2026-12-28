@@ -777,7 +777,9 @@ impl Win {
             },
             reduced: !cfg.look.moves(sys.animations),
         };
-        self.st.pal = Palette::new(dark, accent, cfg.look.tint).finish(cfg.look.finish);
+        let pal = Palette::new(dark, accent, cfg.look.tint).finish(cfg.look.finish);
+        self.st.pal = self.st.ground.map_or(pal, |g| pal.over(g));
+        self.gfx.air.set(self.st.ground.map_or(Color::BLACK, Palette::black_over));
         let corner = if cfg.look.round() < 0.1 { DWMWCP_DONOTROUND } else { DWMWCP_ROUND };
         unsafe {
             let _ = DwmSetWindowAttribute(hwnd(self.h), DWMWA_WINDOW_CORNER_PREFERENCE, &corner as *const _ as _, 4);
@@ -797,7 +799,7 @@ impl Win {
     fn wallpaper(&self) {
         let all = util::monitors();
         let main = all.iter().find(|m| m.primary).map_or((0, 0), |m| (m.x, m.y));
-        jobs::wallpaper(&self.link, main, if self.uses_wall() { all.iter().map(|s| (s.id, s.x, s.y, s.w, s.h)).collect() } else { vec![] });
+        jobs::wallpaper(&self.link, main, if self.uses_wall() { all.iter().map(|s| (s.id, s.x, s.y, s.w, s.h)).collect() } else { vec![] }, crate::wall::shown(&self.st.cfg.wall));
     }
     fn glass(&mut self) -> Result<()> {
         let solid = !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid;
@@ -1393,10 +1395,15 @@ impl Win {
                     self.st.icons.borrow_mut().insert(k, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
                     self.dirty |= topic::ICONS;
                 }
-                Msg::Wallpaper(_, accent, blurred) => {
+                Msg::Wallpaper(small, accent, blurred) => {
+                    let ground = jobs::mean(&small);
+                    let other = jobs::other_ground(self.st.ground, ground);
+                    if other {
+                        self.st.ground = Some(ground);
+                    }
                     self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
                     let accent = accent.unwrap_or(styled_core::color::rgb(0x7aa2f7));
-                    if accent != self.st.accent || !self.walls.is_empty() {
+                    if accent != self.st.accent || !self.walls.is_empty() || other {
                         self.st.accent = accent;
                         self.colours();
                     }

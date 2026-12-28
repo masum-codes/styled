@@ -366,10 +366,12 @@ pub struct Wall {
     pub moves: bool,
     /// The file that was there before ours, to have it back.
     pub before: String,
+    /// The still picture is on the lock screen too.
+    pub lock: bool,
 }
 impl Default for Wall {
     fn default() -> Self {
-        Wall { picture: String::new(), moves: true, before: String::new() }
+        Wall { picture: String::new(), moves: true, before: String::new(), lock: false }
     }
 }
 

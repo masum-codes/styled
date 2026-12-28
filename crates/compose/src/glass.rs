@@ -120,6 +120,8 @@ pub struct Glass {
     live: Cell<bool>,
     /// How much of its colour that gets.
     life: Cell<f32>,
+    /// How far the shadow reaches, and its colour.
+    shade: Cell<(f32, Color)>,
     opened: RefCell<Option<(Mouth, f32, Vec<Visual>)>>,
 }
 
@@ -287,6 +289,7 @@ impl Glass {
             notch: RefCell::new(None),
             live: Cell::new(false),
             life: Cell::new(1.0),
+            shade: Cell::new((0.0, Color::BLACK)),
             opened: RefCell::new(None),
         })
     }
@@ -343,6 +346,7 @@ impl Glass {
         let expr = |e: &HSTRING| self.expr(e);
         self.live.set(matches!(s.backdrop, Backdrop::Live));
         self.life.set(p.saturation);
+        self.shade.set((s.shadow_reach, p.shadow));
         if let Backdrop::Wallpaper(_) = s.backdrop {
             self.backdrop.StopAnimation(h!("Offset"))?;
             self.backdrop.StopAnimation(h!("Size"))?;
@@ -457,15 +461,14 @@ impl Glass {
     pub fn mouth(&self) -> Option<Mouth> {
         self.notch.borrow().as_ref().map(|(n, _)| Mouth { of: self.props.clone(), n: *n })
     }
-    /// What is behind, blurred, for the bar and for the notch: one picture, cut out along both. As two of them they
-    /// would each end at the border, and it would be seen there.
-    fn joint(&self, m: &Mouth, lower: f32) -> Result<SpriteVisual> {
+    /// The bar with the notch, as one shape in one colour.
+    fn form(&self, m: &Mouth, colour: Color) -> Result<CompositionVisualSurface> {
         let c = &self.gfx.compositor;
         let all = self.rim.Size()?;
-        let white = c.CreateColorBrushWithColor(ui_color(Color::WHITE))?;
+        let paint = c.CreateColorBrushWithColor(ui_color(colour))?;
         let filled = |v: &ShapeVisual, g: &CompositionGeometry| -> Result<CompositionSpriteShape> {
             let s = c.CreateSpriteShapeWithGeometry(g)?;
-            s.SetFillBrush(&white)?;
+            s.SetFillBrush(&paint)?;
             v.Shapes()?.Append(&s)?;
             Ok(s)
         };
@@ -491,10 +494,42 @@ impl Glass {
         let seen = c.CreateVisualSurface()?;
         seen.SetSourceVisual(&form)?;
         seen.SetSourceSize(all)?;
-        let mask = c.CreateSurfaceBrushWithSurface(&seen)?;
-        mask.SetStretch(CompositionStretch::None)?;
-        mask.SetHorizontalAlignmentRatio(0.0)?;
-        mask.SetVerticalAlignmentRatio(0.0)?;
+        Ok(seen)
+    }
+    /// That as a brush, not stretched.
+    fn stamp(&self, m: &Mouth, colour: Color) -> Result<CompositionSurfaceBrush> {
+        let b = self.gfx.compositor.CreateSurfaceBrushWithSurface(&self.form(m, colour)?)?;
+        b.SetStretch(CompositionStretch::None)?;
+        b.SetHorizontalAlignmentRatio(0.0)?;
+        b.SetVerticalAlignmentRatio(0.0)?;
+        Ok(b)
+    }
+    /// The shadow of both, as `shadow_pixels` has it for a plain box: a wide soft one, and a tight one at the edge.
+    fn cast(&self, m: &Mouth, lower: f32) -> Result<Vec<SpriteVisual>> {
+        let c = &self.gfx.compositor;
+        let all = self.rim.Size()?;
+        let (reach, colour) = self.shade.get();
+        let stamp = self.stamp(m, colour.alpha(1.0))?;
+        stamp.SetOffset(Vector2 { X: 0.0, Y: (reach * 0.18).round() })?;
+        let mut out = vec![];
+        for (wide, strong) in [(0.28, 0.84), (0.096, 0.6)] {
+            let src = CompositionEffectSourceParameter::Create(h!("form"))?;
+            let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, reach * wide))?.CreateBrush()?;
+            brush.SetSourceParameter(h!("form"), &stamp)?;
+            let v = c.CreateSpriteVisual()?;
+            v.SetBrush(&brush)?;
+            v.SetOpacity((strong * colour.a).min(1.0))?;
+            v.StartAnimation(h!("Size"), &formula(c, &m.of, &format!("Vector2({:?}, Min(Max(g.py + g.h * (1 - g.ay), {lower:?}) + {:?}, {:?}))", all.X, reach * 2.0, all.Y))?)?;
+            out.push(v);
+        }
+        Ok(out)
+    }
+    /// What is behind, blurred, for the bar and for the notch: one picture, cut out along both. As two of them they
+    /// would each end at the border, and it would be seen there.
+    fn joint(&self, m: &Mouth, lower: f32) -> Result<SpriteVisual> {
+        let c = &self.gfx.compositor;
+        let all = self.rim.Size()?;
+        let mask = self.stamp(m, Color::WHITE)?;
         let source = |n: &HSTRING| CompositionEffectSourceParameter::Create(n)?.cast::<IGraphicsEffectSource>();
         let fx = Effect::saturation(source(h!("behind"))?, self.life.get());
         let brush = c.CreateEffectFactory(&Effect::masked(fx.cast()?, source(h!("form"))?))?.CreateBrush()?;
@@ -514,6 +549,7 @@ impl Glass {
         }
         if let Some((_, _, more)) = now.take() {
             self.backdrop.SetOpacity(1.0)?;
+            self.shadow.SetOpacity(1.0)?;
             self.rim.SetClip(None)?;
             for v in more {
                 self.root.Children()?.Remove(&v)?;
@@ -548,9 +584,15 @@ impl Glass {
         k.StartAnimation(h!("Left"), &from()?)?;
         k.StartAnimation(h!("Right"), &to()?)?;
         let mut more: Vec<Visual> = vec![right.cast()?, over.cast()?];
+        for v in self.cast(m, lower)? {
+            self.root.Children()?.InsertAbove(&v, &self.shadow)?;
+            more.push(v.cast()?);
+        }
+        self.shadow.SetOpacity(0.0)?;
         if self.live.get() {
             let v = self.joint(m, lower)?;
-            self.root.Children()?.InsertAbove(&v, &self.shadow)?;
+            // Over the shadow.
+            self.root.Children()?.InsertBelow(&v, &self.backdrop.Parent()?)?;
             self.backdrop.SetOpacity(0.0)?;
             more.push(v.cast()?);
         }

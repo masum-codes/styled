@@ -785,6 +785,13 @@ fn wall_name(s: &str) -> &'static str {
         "dunes" => tr("Dunes"),
         "tide" => tr("Tide"),
         "halo" => tr("Halo"),
+        "midnight" => tr("Midnight"),
+        "meadow" => tr("Meadow"),
+        "orchid" => tr("Orchid"),
+        "lagoon" => tr("Lagoon"),
+        "frost" => tr("Frost"),
+        "citrus" => tr("Citrus"),
+        "blossom" => tr("Blossom"),
         _ => tr("Dawn"),
     }
 }
@@ -817,6 +824,7 @@ fn walls(l: &mut List, st: &State) {
             }
         }
     }
+    l.toggle(tr("On the lock screen too"), tr("The still picture. Turned off, the lock screen gets back the one it had"), w.lock, |c| c.wall.lock ^= true);
     if !w.picture.is_empty() && !w.before.is_empty() {
         l.button(tr("My own picture"), tr("The one that was there before"), tr("Restore"), Act::Set(Rc::new(|c| c.wall.picture.clear())));
     }

@@ -1,6 +1,7 @@
-//! Our own wallpapers. The still picture is given to Windows like any other. The moving one is a window between that
+//! Our own wallpapers. The still picture is given to Windows like any other. What is seen is a window between that
 //! picture and the icons of the desktop, in a small process of its own: whatever happens to it, the picture is left,
-//! and the desktop never waits for the rest of Styled.
+//! and the desktop never waits for the rest of Styled. A still one needs it too: programs for wallpapers draw over the
+//! picture of Windows, and put back their own when it changes.
 use crate::app::App;
 use crate::jobs::{Link, Msg};
 use std::os::windows::process::CommandExt;
@@ -29,6 +30,10 @@ use windows_numerics::{Vector2, Vector3};
 pub const MOVING: &str = "--wall";
 /// What is kept as the picture from before if that was a plain colour.
 const NONE: &str = "-";
+/// Behind the name of one that does not move.
+const STILL: &str = "=";
+/// Wallpaper Engine puts its own back by itself. Nobody has chosen another one then.
+const OTHERS: &str = "WallpaperEngineOverride";
 /// Slow enough for the processor to rest, and nothing here moves faster than a pixel at a time.
 const FRAME: u32 = 33;
 
@@ -41,6 +46,26 @@ fn ours(path: &str) -> bool {
 /// Beside the Styled that is in use, to see whether it moves. The picture of the desktop stays what it is.
 fn tried() -> bool {
     std::env::var_os("STYLED_TEST").is_some()
+}
+
+/// The file with the still picture, for a screen of that size.
+fn file(s: &Scene, w: u32, h: u32) -> PathBuf {
+    folder().join(format!("{}-{w}x{h}.png", s.name))
+}
+/// It, painted. Anew each time, for a newer version may draw it differently.
+fn painted(s: &Scene) -> Option<String> {
+    let m = util::monitors().into_iter().next()?;
+    let (w, h) = (m.w.max(1) as u32, m.h.max(1) as u32);
+    let _ = std::fs::create_dir_all(folder());
+    let file = file(s, w, h);
+    image::save_png(&file, &Pixels { w, h, bgra: s.still(w, h) }).ok()?;
+    Some(file.to_string_lossy().into_owned())
+}
+/// The picture that is seen, if it is one of ours. Windows may have been given back another one.
+pub fn shown(c: &styled_core::config::Wall) -> Option<String> {
+    let (s, m) = (scene::find(&c.picture)?, util::monitors().into_iter().next()?);
+    let f = file(s, m.w.max(1) as u32, m.h.max(1) as u32);
+    f.is_file().then(|| f.to_string_lossy().into_owned())
 }
 
 /// A small one to choose from.
@@ -68,11 +93,36 @@ fn put(link: &Link, s: &'static Scene, keep: bool) {
                 link.send(Msg::WallBefore(b));
             }
         }
-        let (w, h) = (m.w.max(1) as u32, m.h.max(1) as u32);
-        let file = folder().join(format!("{}-{w}x{h}.png", s.name));
-        // Painted anew each time, a newer version may draw it differently.
-        if image::save_png(&file, &Pixels { w, h, bgra: s.still(w, h) }).is_ok() && WISH.load(Relaxed) == wish {
-            wallpaper::set(&file.to_string_lossy());
+        if let Some(f) = painted(s).filter(|_| WISH.load(Relaxed) == wish) {
+            wallpaper::set(&f);
+            link.send(Msg::WallThere);
+        }
+    });
+}
+/// The lock screen gets it too, or with `None` the one it had. `keep`: that one is still there and has to be kept.
+fn lock(link: &Link, s: Option<&'static Scene>, keep: bool) {
+    static LAST: AtomicU32 = AtomicU32::new(0);
+    let (link, wish) = (link.clone(), LAST.fetch_add(1, Relaxed) + 1);
+    util::thread("lock screen", move || {
+        let _one = ONE.lock();
+        // Windows goes by the ending of the name.
+        let had = ["png", "jpg"].map(|e| folder().join(format!("lock-before.{e}")));
+        if keep {
+            let _ = std::fs::create_dir_all(folder());
+            had.iter().for_each(|f| drop(std::fs::remove_file(f)));
+            if let Ok(b) = wallpaper::lock() {
+                let _ = std::fs::write(&had[!b.starts_with(b"\x89PNG") as usize], b);
+            }
+        }
+        if LAST.load(Relaxed) != wish {
+            return;
+        }
+        let done = match s {
+            Some(s) => painted(s).is_some_and(|f| wallpaper::set_lock(&f).is_ok()),
+            None => had.iter().find(|f| f.is_file()).is_some_and(|f| wallpaper::set_lock(&f.to_string_lossy()).is_ok()),
+        };
+        if !done {
+            link.send(Msg::LockStays);
         }
     });
 }
@@ -111,12 +161,29 @@ impl App {
                 }
             }
         }
+        if let Some(was) = was.filter(|_| !tried()) {
+            let on = |w: &styled_core::config::Wall| scene::find(&w.picture).filter(|_| w.lock);
+            let (a, b) = (on(was), on(&self.st.cfg.wall));
+            if a.map(|s| s.name) != b.map(|s| s.name) {
+                lock(self.link(), b, a.is_none());
+            }
+        }
         let now = &self.st.cfg.wall;
-        let wanted = (now.moves && scene::find(&now.picture).is_some()).then(|| now.picture.clone());
+        let wanted = scene::find(&now.picture).map(|s| format!("{}{}", s.name, if now.moves { "" } else { STILL }));
         if self.moving.as_ref().map(|m| &m.0) == wanted.as_ref() {
             return;
         }
-        self.wall_rests();
+        // The next one comes up over it, so that nothing else is seen in between.
+        if let Some((_, mut c)) = self.moving.take() {
+            if wanted.is_none() {
+                let _ = c.kill();
+            }
+            util::thread("wallpaper that was", move || {
+                std::thread::sleep(Duration::from_millis(2500));
+                let _ = c.kill();
+                let _ = c.wait();
+            });
+        }
         if let (Some(name), Ok(exe)) = (wanted, std::env::current_exe()) {
             let made = Command::new(exe).args([MOVING, &std::process::id().to_string(), &name]).creation_flags(DETACHED_PROCESS.0).spawn();
             self.moving = made.ok().map(|c| (name, c));
@@ -136,7 +203,7 @@ impl App {
         let (link, wish) = (self.link().clone(), WISH.load(Relaxed));
         util::thread("whose wallpaper", move || {
             let _one = ONE.lock();
-            let theirs = util::monitors().first().is_some_and(|m| matches!(wallpaper::current(m.x + m.w / 2, m.y + m.h / 2), wallpaper::Picture::File(f) if !ours(&f) && !f.ends_with("TranscodedWallpaper")));
+            let theirs = util::monitors().first().is_some_and(|m| matches!(wallpaper::current(m.x + m.w / 2, m.y + m.h / 2), wallpaper::Picture::File(f) if !ours(&f) && !f.ends_with("TranscodedWallpaper") && !f.contains(OTHERS)));
             if theirs && WISH.load(Relaxed) == wish {
                 link.send(Msg::WallGone);
             }
@@ -190,7 +257,7 @@ impl Drop for Moving {
     }
 }
 impl Moving {
-    fn new(gfx: &Rc<Gfx>, on: HWND, m: &Monitor, s: &'static Scene) -> Result<Moving> {
+    fn new(gfx: &Rc<Gfx>, on: HWND, m: &Monitor, s: &'static Scene, still: bool) -> Result<Moving> {
         unsafe {
             let mut at = POINT { x: m.x, y: m.y };
             let _ = ScreenToClient(on, &mut at);
@@ -219,8 +286,9 @@ impl Moving {
                     layers.push(l);
                     Ok(())
                 };
-                add((m.w as u32, m.h as u32, s.bottom(m.w as u32, m.h as u32)), (w, t))?;
-                for p in s.parts {
+                let size = (m.w as u32, m.h as u32);
+                add((size.0, size.1, if still { s.still(size.0, size.1) } else { s.bottom(size.0, size.1) }), (w, t))?;
+                for p in s.parts.iter().filter(|_| !still) {
                     add(p.picture(w, t), p.extent(w, t))?;
                 }
                 // It comes up over the picture that is there.
@@ -251,7 +319,8 @@ impl Moving {
 
 /// The process that moves it, until the one that started it ends.
 pub fn run(pid: u32, name: &str) -> Result<()> {
-    let Some(s) = scene::find(name) else { return Ok(()) };
+    let still = name.ends_with(STILL);
+    let Some(s) = scene::find(name.trim_end_matches(STILL)) else { return Ok(()) };
     unsafe {
         let whose = OpenProcess(PROCESS_SYNCHRONIZE, false, pid)?;
         RoInitialize(RO_INIT_SINGLETHREADED)?;
@@ -273,7 +342,7 @@ pub fn run(pid: u32, name: &str) -> Result<()> {
                     all.clear();
                     t = 0.0;
                     if let Some(on) = behind_icons() {
-                        all = screens.iter().filter_map(|m| Moving::new(&gfx, on, m, s).ok()).collect();
+                        all = screens.iter().filter_map(|m| Moving::new(&gfx, on, m, s, still).ok()).collect();
                     }
                     gfx.trim();
                     last = Instant::now();
@@ -285,7 +354,7 @@ pub fn run(pid: u32, name: &str) -> Result<()> {
             }
             let seen: Vec<_> = all.iter().filter(|a| !hidden.contains(&a.m.id)).collect();
             let now = Instant::now();
-            if !seen.is_empty() {
+            if !seen.is_empty() && !still {
                 t = (t + (now - last).as_secs_f32().min(0.25) / LOOP).fract();
                 for a in &seen {
                     let _ = a.go(t);
@@ -294,7 +363,7 @@ pub fn run(pid: u32, name: &str) -> Result<()> {
             last = now;
             // A window inside the desktop shares its queue with Explorer. Waiting for messages too would end at once,
             // each time, because of those that are Explorer's.
-            if WaitForSingleObject(whose, if seen.is_empty() { 200 } else { FRAME }) == WAIT_OBJECT_0 {
+            if WaitForSingleObject(whose, if still { 500 } else if seen.is_empty() { 200 } else { FRAME }) == WAIT_OBJECT_0 {
                 return Ok(());
             }
             let mut m = MSG::default();

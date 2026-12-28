@@ -412,11 +412,15 @@ fn github(ui: &mut Ui, mut a: Rect) {
     let weeks = 24;
     let first = today.week_start(st.cfg.general.week_starts_monday).add(-(weeks - 1) * 7);
     let cell = (a.w + 3.0) / weeks as f32;
-    for d in &st.github {
-        let n = d.0.days() - first.days();
-        if n >= 0 && d.0 <= today {
-            ui.p.fill(rect(a.x + (n / 7) as f32 * cell, a.y + (n % 7) as f32 * cell, cell - 3.0, cell - 3.0), 3.4, level_color(&c, d.1));
+    // The days to come have their boxes too, or today would hang alone beside the others.
+    let mut levels = vec![0; weeks as usize * 7];
+    for d in st.github.iter().filter(|d| d.0 <= today) {
+        if let Some(l) = usize::try_from(d.0.days() - first.days()).ok().and_then(|n| levels.get_mut(n)) {
+            *l = d.1;
         }
+    }
+    for (n, l) in levels.into_iter().enumerate() {
+        ui.p.fill(rect(a.x + (n / 7) as f32 * cell, a.y + (n % 7) as f32 * cell, cell - 3.0, cell - 3.0), 3.4, level_color(&c, l));
     }
     let area = rect(a.x, a.y, a.w, 7.0 * cell);
     ui.spot(area, tr("Open profile"), 6.0, Act::Url(format!("https://github.com/{user}"))).glow = None;

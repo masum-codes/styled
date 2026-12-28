@@ -52,6 +52,7 @@ impl App {
             return;
         }
         let Some((was, filled)) = wins::frame(h) else { return };
+        self.forget_seats(h, was);
         // An earlier press does not count.
         util::pressed(VK_ESCAPE);
         self.drag = Some(Drag { win: h, was, filled, moves: false, released: None });
@@ -120,11 +121,32 @@ impl App {
             // The pointer may have gone on since the last look.
             self.follow_drag();
             let to = self.st.zone.as_ref().and_then(|z| z.to);
+            let moved = self.drag.as_ref().is_some_and(|d| d.moves);
             self.forget_drag();
+            // Pulled out of a split and left somewhere: that split is over.
+            if to.is_none() && moved && self.seated.iter().any(|s| s.0 == h) {
+                self.seated.clear();
+            }
             if let Some(to) = to {
                 self.put_window(h, to);
                 self.clear_beside(h, to);
             }
+        }
+    }
+    /// Windows that were put side by side belong together as long as they are in view. `was`: where the one that is
+    /// dragged lay, in front of all.
+    fn forget_seats(&mut self, h: isize, was: Rect) {
+        self.windows();
+        let mut above = vec![was];
+        for w in self.st.wins.iter().filter(|w| w.hwnd != h) {
+            let Some(r) = wins::seen(w.hwnd).filter(|_| !w.minimized) else {
+                self.seated.retain(|s| s.0 != w.hwnd);
+                continue;
+            };
+            if zones::hidden(r, &above) {
+                self.seated.retain(|s| s.0 != w.hwnd);
+            }
+            above.push(r);
         }
     }
     /// What to put beside it is for the user to choose, so what happens to be open there goes down.
@@ -133,6 +155,11 @@ impl App {
             return;
         }
         self.windows();
+        // On a part that is taken a new split begins.
+        let others: Vec<Rect> = self.seated.iter().filter(|s| s.0 != h).map(|s| s.1).collect();
+        if zones::taken(to.seen, &others) {
+            self.seated.retain(|s| s.0 == h);
+        }
         for w in self.st.wins.iter().filter(|w| w.hwnd != h && !w.minimized && w.monitor == to.monitor) {
             // Checks leave the windows of the user alone.
             if tried() && !w.title.starts_with("Styled drag test") {

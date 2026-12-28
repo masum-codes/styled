@@ -107,6 +107,10 @@ pub enum Msg {
     WallBefore(String),
     /// Somebody else put up another picture.
     WallGone,
+    /// Ours is painted, so its colours can be looked at.
+    WallThere,
+    /// Windows did not take the picture for the lock screen.
+    LockStays,
     ChosenIcon(String, String),
     ChosenSound(String),
     /// Colour under the pointer while picking; `true` when it was clicked.
@@ -583,16 +587,31 @@ fn codex() -> Option<Plan> {
     })
 }
 
-/// `screens`: the ones that need a blurred picture, as id, x, y, width, height.
-pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i32, i32)>) {
+/// The colour of a picture on average.
+pub fn mean(p: &Pixels) -> Color {
+    let mut s = [0u64; 3];
+    for c in p.bgra.chunks_exact(4) {
+        (0..3).for_each(|i| s[i] += c[i] as u64);
+    }
+    let v = s.map(|v| v as f32 / 255.0 / (p.bgra.len() / 4).max(1) as f32);
+    Color { r: v[2], g: v[1], b: v[0], a: 1.0 }
+}
+/// Whether shadows would look different on it.
+pub fn other_ground(a: Option<Color>, b: Color) -> bool {
+    a.is_none_or(|a| (a.r - b.r).abs().max((a.g - b.g).abs()).max((a.b - b.b).abs()) > 0.03)
+}
+
+/// `screens`: the ones that need a blurred picture, as id, x, y, width, height. `own`: the one of ours that is seen.
+pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i32, i32)>, own: Option<String>) {
     let link = link.clone();
     thread("wallpaper", move || {
-        let small = os::wallpaper::pixels(&os::wallpaper::current(main.0, main.1), 320, 180);
+        let at = |x, y| own.clone().map_or_else(|| os::wallpaper::current(x, y), os::wallpaper::Picture::File);
+        let small = os::wallpaper::pixels(&at(main.0, main.1), 320, 180);
         let accent = styled_core::color::accent(&small.rgba());
         let blurred = screens
             .into_iter()
             .map(|(id, x, y, w, h)| {
-                let mut p = os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), (w / 8).max(1) as u32, (h / 8).max(1) as u32);
+                let mut p = os::wallpaper::pixels(&at(x + w / 2, y + h / 2), (w / 8).max(1) as u32, (h / 8).max(1) as u32);
                 p.blur(9);
                 (id, p)
             })

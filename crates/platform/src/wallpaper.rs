@@ -82,6 +82,26 @@ pub fn set(path: &str) -> bool {
     unsafe { desktop().and_then(|d| d.SetWallpaper(PCWSTR::null(), &HSTRING::from(path))).is_ok() }
 }
 
+/// Give the lock screen a picture. Windows keeps a copy of its own.
+pub fn set_lock(path: &str) -> Result<()> {
+    let f = windows::Storage::StorageFile::GetFileFromPathAsync(&HSTRING::from(path))?.join()?;
+    windows::System::UserProfile::LockScreen::SetImageFileAsync(&f)?.join()
+}
+/// The picture the lock screen has now, as it is in its file.
+pub fn lock() -> Result<Vec<u8>> {
+    use windows::Storage::Streams::DataReader;
+    let s = windows::System::UserProfile::LockScreen::GetImageStream()?;
+    let n = s.Size()?;
+    if n == 0 || n > 64 << 20 {
+        return Err(windows::Win32::Foundation::E_FAIL.into());
+    }
+    let rd = DataReader::CreateDataReader(&s.GetInputStreamAt(0)?)?;
+    rd.LoadAsync(n as u32)?.join()?;
+    let mut b = vec![0; n as usize];
+    rd.ReadBytes(&mut b)?;
+    Ok(b)
+}
+
 /// Pictures to choose from: next to the current one, in Pictures\Wallpapers, and the ones that come with Windows.
 pub fn choices(max: usize) -> Vec<String> {
     let mut dirs = vec![];

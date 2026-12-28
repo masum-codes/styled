@@ -755,6 +755,8 @@ pub struct State {
     pub github: Vec<(Date, u8, u32)>,
     pub update: Update,
     pub wallpaper: Option<Rc<Bitmap>>,
+    /// Its colour on average, once it is known.
+    pub ground: Option<Color>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
@@ -894,6 +896,7 @@ impl State {
             github: vec![],
             update: Update::default(),
             wallpaper: None,
+            ground: None,
             wallpapers: vec![],
             recent: vec![],
             timer: None,
