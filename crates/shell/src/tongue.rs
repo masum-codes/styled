@@ -248,7 +248,7 @@ mod tests {
             answer(model, n)
         };
         let models = ["light".to_string(), "quick".to_string()];
-        let trouble = translate(&models, "Bengali", &texts, ask, Duration::ZERO, |v| got.lock().unwrap().extend(v), || drop(waits.fetch_add(1, Relaxed)));
+        let trouble = translate(&models, "Bengali", &texts, ask, Duration::ZERO, |v| got.lock().unwrap().extend(v), || { waits.fetch_add(1, Relaxed); });
         let mut got = got.into_inner().unwrap();
         got.sort();
         got.dedup();
