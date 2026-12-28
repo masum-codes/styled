@@ -20,7 +20,7 @@ const GAP: f32 = 9.0;
 fn looks(m: &Menu) -> (f32, f32) {
     match m {
         // It is long.
-        Menu::Start => (30.0, 13.0),
+        Menu::Start | Menu::Mark => (30.0, 13.0),
         _ => (ROW, 13.0),
     }
 }
@@ -138,6 +138,27 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 None,
                 i(g::POWER, tr("Shut down or sign out"), Act::DeskMore(PART_POWER, None)),
                 url(g::SCREEN, tr("Desktop"), "shell:::{3080f90d-d7ad-11d9-bd98-0000947b0257}"),
+            ]
+        }
+        Menu::Mark => {
+            let url = |glyph, label, u: &str| i(glyph, label, Act::Url(u.into()));
+            vec![
+                i(g::INFO, tr("About Styled"), Act::Open(What::Settings(Page::About))),
+                url(g::SCREEN, tr("About this PC"), "ms-settings:about"),
+                None,
+                url(g::SETTINGS, tr("System settings"), "ms-settings:"),
+                i(g::BRUSH, tr("Styled settings"), Act::Open(What::Settings(Page::General))),
+                url('\u{E719}', tr("Microsoft Store"), "ms-windows-store:"),
+                i(g::FOLDER, tr("File Explorer"), Act::Launch(styled_core::tasks::EXPLORER.into())),
+                None,
+                url(g::STOP, tr("Force quit"), "taskmgr.exe"),
+                None,
+                i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),
+                i(g::RESTART, tr("Restart"), Act::Session(Session::Restart)),
+                i(g::POWER, tr("Shut down"), Act::Session(Session::ShutDown)),
+                None,
+                i(g::LOCK, tr("Lock screen"), Act::Session(Session::Lock)),
+                i(g::SIGN_OUT, tr("Sign out"), Act::Session(Session::SignOut)),
             ]
         }
         Menu::Power => vec![

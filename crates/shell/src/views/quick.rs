@@ -357,7 +357,7 @@ fn power(ui: &mut Ui, mut a: Rect) {
     ui.button(a.cut_top(36.0), None, tr("Power settings"), Kind::Normal, Act::Url("ms-settings:powersleep".into()));
 }
 
-fn choice(ui: &mut Ui, r: Rect, label: &str, on: bool, act: Act) {
+pub fn choice(ui: &mut Ui, r: Rect, label: &str, on: bool, act: Act) {
     let c = ui.c;
     ui.p.fill(r, 12.0, if on { c.accent.alpha(0.22) } else { c.card });
     let mut a = r.inset(14.0, 0.0);
@@ -436,9 +436,9 @@ pub fn body(ui: &mut Ui, q: Quick) {
             a.cut_top(12.0);
             ui.text(tr("Apps"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
             a.cut_top(4.0);
-            sessions(ui, a);
+            sessions(ui, a, usize::MAX);
         }
-        Quick::Main if st.mixer => sessions(ui, a),
+        Quick::Main if st.mixer => sessions(ui, a, usize::MAX),
         _ => {}
     }
 }
@@ -447,12 +447,12 @@ fn session_height(st: &State) -> f32 {
     st.sound.sessions.len().max(1) as f32 * 56.0
 }
 
-fn sessions(ui: &mut Ui, mut a: Rect) {
+pub fn sessions(ui: &mut Ui, mut a: Rect, most: usize) {
     let (st, c) = (ui.st, ui.c);
     if st.sound.sessions.is_empty() {
         ui.text(tr("Nothing is playing"), a.cut_top(40.0).inset(4.0, 0.0), 13.0, 400, c.faint);
     }
-    for s in &st.sound.sessions {
+    for s in st.sound.sessions.iter().take(most) {
         let mut r = a.cut_top(56.0).inset(4.0, 2.0);
         let name = if s.exe.is_empty() { tr("System sounds").to_string() } else { st.app_name(&s.exe) };
         let i = r.cut_left(32.0).center(30.0, 30.0);

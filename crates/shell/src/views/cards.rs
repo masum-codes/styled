@@ -24,6 +24,7 @@ pub fn name(k: Gadget) -> &'static str {
         Gadget::Computer => tr("Computer"),
         Gadget::Limits => tr("AI limits"),
         Gadget::Screen => tr("Screen time"),
+        Gadget::Sound => tr("Sound"),
     }
 }
 pub fn size_name(e: Extent) -> &'static str {
@@ -51,6 +52,7 @@ pub fn draw(ui: &mut Ui, k: Gadget, e: Extent) {
         Gadget::Computer => Act::Toggle(What::Widget(Island::Cpu)),
         Gadget::Limits => Act::Toggle(What::Widget(Island::Ai)),
         Gadget::Screen => Act::Toggle(What::Widget(Island::ScreenTime)),
+        Gadget::Sound => Act::Toggle(What::Quick(Quick::Sound)),
     };
     ui.spot(all, name(k), 0.0, more).glow = None;
     let a = all.inset(PAD, PAD);
@@ -63,6 +65,7 @@ pub fn draw(ui: &mut Ui, k: Gadget, e: Extent) {
         Gadget::Computer => computer(ui, a, e),
         Gadget::Limits => limits(ui, a, e),
         Gadget::Screen => screen(ui, a, e),
+        Gadget::Sound => sound(ui, a, e),
     }
 }
 
@@ -419,32 +422,37 @@ fn loads(st: &State) -> [(char, f32, String, &'static str, Island); 4] {
         (g::NETWORK, (s.down + s.up) as f32 / most, speed(s.down + s.up), tr("Network"), Island::Network),
     ]
 }
-fn gauge(ui: &Ui, x: f32, y: f32, r: f32, load: &(char, f32, String, &'static str, Island)) {
-    let c = ui.c;
-    // A fast connection is no trouble.
-    let col = if load.4 == Island::Network { c.accent } else { load_color(&c, load.1) };
-    ui.p.ring(x, y, r, r * 0.2, load.1.clamp(0.0, 1.0), col, c.track);
-    ui.p.icon(load.0, rect(x - r, y - r, r * 2.0, r * 2.0), r * 0.66, c.dim);
+/// All of it in rings, one inside the other, each with its sign where it begins.
+fn nested(ui: &mut Ui, x: f32, y: f32, r: f32, all: &[(char, f32, String, &'static str, Island); 4]) {
+    let st = ui.st;
+    let wide = r * 0.155;
+    for (i, l) in all.iter().enumerate() {
+        let out = r - i as f32 * r * 0.205;
+        let (mid, col) = (out - wide / 2.0, st.ring_colour(i));
+        // Never less than a dot, so that the sign always lies on its colour.
+        ui.p.ring(x, y, mid, wide, l.1.clamp(0.003, 1.0), col, col.alpha(0.16));
+        let sign = if col.luminance() > 0.35 { styled_core::color::rgb(0x101014) } else { Color::WHITE };
+        ui.p.icon(l.0, rect(x - wide, y - mid - wide, wide * 2.0, wide * 2.0), wide * 0.74, sign);
+        let s = ui.spot(rect(x - out, y - out, out * 2.0, out * 2.0), l.3, out, Act::Toggle(What::Widget(l.4)));
+        (s.glow, s.round, s.detail, s.tip) = (None, true, l.2.clone(), Some(format!("{}  {}", l.3, l.2)));
+    }
 }
 fn computer(ui: &mut Ui, mut a: Rect, e: Extent) {
     let (st, c) = (ui.st, ui.c);
     let all = loads(st);
     if e == Extent::Small {
-        for (i, l) in all.iter().enumerate() {
-            let r = rect(a.x + (i % 2) as f32 * 64.0, a.y + (i / 2) as f32 * 64.0, 60.0, 60.0);
-            gauge(ui, r.cx(), r.y + 21.0, 19.0, l);
-            let says = if l.4 == Island::Network { l.2.replace("/s", "") } else { l.2.clone() };
-            ui.center(&says, rect(r.x - 4.0, r.y + 43.0, r.w + 8.0, 16.0), 11.5, 600, c.text);
-            ui.spot(r, l.3, 12.0, Act::Toggle(What::Widget(l.4))).detail = l.2.clone();
-        }
-        return;
+        return nested(ui, a.cx(), a.cy(), a.w / 2.0 + 5.0, &all);
     }
-    let row = a.cut_top(124.0);
-    for (r, l) in row.columns(4, 0.0).into_iter().zip(&all) {
-        gauge(ui, r.cx(), r.y + 38.0, 27.0, l);
-        ui.center(&l.2, rect(r.x - 4.0, r.y + 76.0, r.w + 8.0, 20.0), if l.4 == Island::Network { 12.0 } else { 14.0 }, 600, c.text);
-        ui.center(l.3, rect(r.x - 4.0, r.y + 96.0, r.w + 8.0, 17.0), 11.5, 400, c.dim);
-        ui.spot(rect(r.x + 2.0, r.y, r.w - 4.0, r.h - 4.0), l.3, 14.0, Act::Toggle(What::Widget(l.4))).detail = l.2.clone();
+    let mut top = a.cut_top(124.0);
+    let left = top.cut_left(top.h);
+    nested(ui, left.cx(), left.cy(), left.w / 2.0 + 3.0, &all);
+    top.cut_left(20.0);
+    for (i, l) in all.iter().enumerate() {
+        let r = top.cut_top(31.0);
+        ui.p.circle(r.x + 4.0, r.cy(), 4.0, st.ring_colour(i));
+        ui.right(&l.2, r, 13.0, 600, c.text);
+        ui.text(l.3, rect(r.x + 18.0, r.y, r.w - 84.0, r.h), 12.5, 400, c.dim);
+        ui.spot(r.inset(-6.0, 1.0), l.3, 9.0, Act::Toggle(What::Widget(l.4))).detail = l.2.clone();
     }
     if e == Extent::Medium {
         return;
@@ -458,7 +466,7 @@ fn computer(ui: &mut Ui, mut a: Rect, e: Extent) {
     let mem = format!("{} / {}", bytes(st.stats.mem_used), bytes(st.stats.mem_total));
     let flow = format!("↓ {}   ↑ {}", speed(st.stats.down), speed(st.stats.up));
     let h = (a.h - 10.0) / 2.0;
-    for (name, says, lines) in [(tr("Processor"), mem, vec![(cpu, c.accent)]), (tr("Network"), flow, vec![(down, c.accent), (up, c.warn)])] {
+    for (name, says, lines) in [(tr("Processor"), mem, vec![(cpu, st.ring_colour(0))]), (tr("Network"), flow, vec![(down, st.ring_colour(3)), (up, c.faint)])] {
         let r = a.cut_top(h);
         a.cut_top(10.0);
         ui.card(r);
@@ -469,6 +477,60 @@ fn computer(ui: &mut Ui, mut a: Rect, e: Extent) {
         for (i, (v, col)) in lines.iter().enumerate() {
             ui.p.chart(rect(q.x, q.y + 21.0, q.w, q.h - 23.0), v, 1.8, *col, i == 0);
         }
+    }
+}
+
+/// A tall bar for the volume, and next to it what it plays through and silence.
+fn sound(ui: &mut Ui, mut a: Rect, e: Extent) {
+    let (st, c) = (ui.st, ui.c);
+    let (lit, ink) = if c.dark { (Color::WHITE, styled_core::color::rgb(0x101014)) } else { (c.text, Color::WHITE) };
+    let mut top = a.cut_top(124.0);
+    let mut keys = top.cut_left(124.0);
+    let bar = keys.cut_left(57.0);
+    keys.cut_left(10.0);
+    let v = if st.sound.muted { 0.0 } else { st.sound.volume.clamp(0.0, 1.0) };
+    let q = bar.w / 2.0 - 0.1;
+    ui.p.fill(bar, q, c.track);
+    let h = bar.w + (bar.h - bar.w) * v;
+    ui.p.fill(rect(bar.x, bar.bottom() - h, bar.w, h), q, lit);
+    ui.p.icon(volume_glyph(st), rect(bar.x, bar.bottom() - bar.w, bar.w, bar.w), 20.0, ink);
+    let s = ui.spot(bar, tr("Volume"), q, Act::Slide(Slide::Volume));
+    (s.role, s.glow, s.value) = (Role::Slider, None, v);
+    let on = st.sound.devices.iter().find(|d| d.id == st.sound.device);
+    let through = on.map_or(String::new(), |d| d.name.clone());
+    let rows = [
+        (g::HEADPHONES, on.is_some_and(|d| d.headphones), tr("Play through"), through.clone(), Act::Toggle(What::Quick(Quick::Sound))),
+        (g::MUTE, st.sound.muted, if st.sound.muted { tr("Unmute") } else { tr("Mute") }, String::new(), Act::Mute),
+    ];
+    for (i, (glyph, on, label, detail, act)) in rows.into_iter().enumerate() {
+        let r = rect(keys.x, keys.y + i as f32 * 67.0, 57.0, 57.0);
+        ui.p.fill(r, q, if on { lit } else { c.track });
+        ui.p.icon(glyph, r, 21.0, if on { ink } else { c.text });
+        let tip = if detail.is_empty() { label.to_string() } else { detail.clone() };
+        let s = ui.spot(r, label, q, act);
+        (s.detail, s.tip) = (detail, Some(tip));
+        if i == 1 {
+            s.role = Role::Toggle(on);
+        }
+    }
+    if e == Extent::Small {
+        return;
+    }
+    top.cut_left(18.0);
+    ui.text(tr("Volume"), top.cut_top(18.0), 12.5, 400, c.dim);
+    ui.text(&if st.sound.muted { tr("Muted").to_string() } else { percent(v) }, top.cut_top(32.0), 24.0, 600, c.text);
+    top.cut_top(6.0);
+    // The one in use is always among them.
+    let mut list: Vec<_> = st.sound.devices.iter().collect();
+    list.sort_by_key(|d| d.id != st.sound.device);
+    for d in list.into_iter().take(2) {
+        let r = top.cut_top(34.0).inset(0.0, 1.5);
+        super::quick::choice(ui, r, &d.name, d.id == st.sound.device, Act::Output(d.id.clone()));
+    }
+    if e == Extent::Large {
+        a.cut_top(14.0);
+        ui.text(tr("Apps"), a.cut_top(22.0), 12.5, 600, c.dim);
+        super::quick::sessions(ui, a, 2);
     }
 }
 

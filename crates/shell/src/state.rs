@@ -61,6 +61,8 @@ pub enum What {
     Volume,
     /// The pill at the top of the screen.
     Dynamic,
+    /// The second bar.
+    TopBar,
     /// The layouts for a window that is being dragged.
     Zones,
     Settings(Page),
@@ -97,6 +99,8 @@ pub enum Menu {
     Bar,
     /// Of the icon of Styled: the ways into Windows.
     Start,
+    /// Of the mark on the second bar.
+    Mark,
     Power,
     Stash(u64),
     /// Of the bell.
@@ -287,6 +291,8 @@ pub enum Comp {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Slide {
     Volume,
+    TopHeight,
+    TopWidth,
     Brightness(isize),
     App(String),
     Seek,
@@ -313,6 +319,18 @@ pub enum Slide {
 pub enum Dye {
     Bell,
     Icon,
+    /// One ring of the computer on the desktop.
+    Processor,
+    Memory,
+    Disk,
+    Network,
+}
+impl Dye {
+    pub const RINGS: [Dye; 4] = [Dye::Processor, Dye::Memory, Dye::Disk, Dye::Network];
+    pub const COUNT: usize = 6;
+    pub fn ring(self) -> Option<usize> {
+        Dye::RINGS.iter().position(|d| *d == self)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -409,6 +427,8 @@ pub enum Act {
     ShotLook,
     /// This is how notifications sound from now on.
     Tune(&'static str),
+    /// This ring of the computer gets the colour.
+    PickRing(usize),
     ChooseSound,
     NotesClear,
     CopyCode,
@@ -743,7 +763,9 @@ pub struct State {
     /// How do not disturb is in Windows, or was last asked to be. `None` if Windows does not say; then ours stands alone.
     pub windows_quiet: Option<bool>,
     /// Where the colour pickers are. A grey or black colour would not remember its hue.
-    pub hsv: [[f32; 3]; 2],
+    pub hsv: [[f32; 3]; Dye::COUNT],
+    /// Which ring of the computer gets a colour in the settings.
+    pub ring: usize,
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
@@ -875,7 +897,8 @@ impl State {
             day: Date::of(now),
             month: false,
             windows_quiet: None,
-            hsv: [[0.0; 3]; 2],
+            hsv: [[0.0; 3]; Dye::COUNT],
+            ring: 0,
             drafts: Default::default(),
             field: None,
             results: vec![],
@@ -1163,10 +1186,16 @@ impl State {
     pub fn icon_colour(&self) -> styled_core::color::Color {
         styled_core::color::Color::parse(&self.cfg.look.icon).unwrap_or(self.pal.accent)
     }
+    /// White, unless another was chosen; on light glass that would not be seen.
+    pub fn ring_colour(&self, i: usize) -> styled_core::color::Color {
+        let own = self.cfg.widgets.rings.get(i).and_then(|r| styled_core::color::Color::parse(r));
+        own.unwrap_or(if self.pal.dark { styled_core::color::Color::WHITE } else { self.pal.text })
+    }
     pub fn dye(&self, of: Dye) -> styled_core::color::Color {
         match of {
             Dye::Bell => self.badge_colour(),
             Dye::Icon => self.icon_colour(),
+            Dye::Processor | Dye::Memory | Dye::Disk | Dye::Network => self.ring_colour(of.ring().unwrap_or(0)),
         }
     }
     /// What the colour picker shows.

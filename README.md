@@ -30,6 +30,14 @@ limits, GitHub activity, screen time, wallpaper, and the icons of apps in the ba
 screen. Windows show live previews; dragging a preview moves the window. **Scroll over an app to change only its volume.** The bar can hide
 by itself, and works on every screen.
 
+### The top bar
+
+A second bar at the top of the screen, for whoever wants one: *Settings → Bar → Bar at the top*. You choose what it shows, how high and wide it is,
+and whether it has a background. What is on it leaves the other bar. The mark at its left end opens a menu with settings, file explorer, sleep,
+shut down and more.
+
+![The top bar with its menu](docs/images/topbar.jpg)
+
 ### The dynamic island
 
 A pill at the top of the screen that is there when it has something to say: music with its song words, a timer, who is calling, new
@@ -69,7 +77,8 @@ every app**. Notifications come in the style of the rest, with a list, a badge i
 
 ### Widgets on the desktop
 
-Clock, calendar, weather, music, computer, to-dos and more, in three sizes. They stay where they are until you choose *Allow dragging*.
+Clock, calendar, weather, music, sound, computer, to-dos and more, in three sizes, and all of them together can be made smaller or larger.
+The rings of the computer can have a colour each. They stay where they are until you choose *Allow dragging*.
 
 ![Widgets](docs/images/widgets.jpg)
 

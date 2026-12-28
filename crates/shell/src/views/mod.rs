@@ -14,6 +14,7 @@ pub mod settings;
 pub mod speech;
 pub mod start;
 pub mod switcher;
+pub mod topbar;
 pub mod update;
 pub mod welcome;
 pub mod widgets;
@@ -86,6 +87,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Volume => tr("Volume").into(),
         What::Zones => tr("Window layouts").into(),
         What::Dynamic => tr("Dynamic island").into(),
+        What::TopBar => tr("Top bar").into(),
         What::Card(k, _) => cards::name(*k).into(),
         What::Island(i) | What::Widget(i) => settings::island_name(*i).into(),
     }
@@ -135,12 +137,14 @@ pub fn topics(w: &What) -> u32 {
                 Computer => STATS,
                 Limits => LIMITS | CLOCK,
                 Screen => SCREEN | ICONS | CLOCK,
+                Sound => SOUND | ICONS,
             }
         }
         What::Windows(_) => APPS | ICONS | PLAYERS | MEDIA | NOTES,
         What::Carried(_) => APPS | ICONS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
+        What::TopBar => CLOCK | NET | SOUND | POWER | WEATHER | NOTES | APPS | PRIVACY | VIEW | STATS | LIMITS | GITHUB | SCREEN | WALL | TRAY | ICONS | MEDIA,
         What::Volume => PILL | SOUND | ICONS,
         What::Zones => PICK | VIEW,
         What::Dynamic => MEDIA | PLAYERS | TIMER | ICONS | CLOCK | VIEW | PILL | NOTES | PRIVACY | WEATHER | LISTS | AGENDA | SPEECH,
@@ -233,6 +237,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Volume => bar::volume_size(st, sh),
         What::Zones => zones::size(ctx),
         What::Dynamic => dynamic::size(st),
+        What::TopBar => (ctx.w * st.cfg.top.width, topbar::H),
         What::Menu(Menu::Desk(_) | Menu::DeskPart(..)) => desk::size(st, sh, ctx, w),
         What::Menu(m) => menu::size(st, sh, ctx, m),
         What::Tip(t) => (sh.measure(t, 12.5, 400, None).0.min(420.0).ceil() + 22.0 + if swatch(t).is_some() { 22.0 } else { 0.0 }, 30.0),
@@ -259,6 +264,8 @@ pub fn radius(st: &State, w: &What, h: f32) -> f32 {
         // It has corners of its own, in every style.
         What::Dynamic => return (h / 2.0).min(styled_core::config::Dynamic::CORNERS_MAX) * st.cfg.island.round(),
         What::Island(_) => (h / 2.0).min(24.0),
+        What::TopBar if st.cfg.top.width >= 1.0 => 0.0,
+        What::TopBar => h / 2.0,
         What::Menu(_) => 18.0,
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
@@ -294,6 +301,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Zones => zones::draw(ui),
         What::Card(k, e) => cards::draw(ui, *k, *e),
         What::Dynamic => dynamic::draw(ui),
+        What::TopBar => topbar::draw(ui),
         What::Tip(t) => {
             let mut a = ui.p.area();
             if let Some(c) = swatch(t) {

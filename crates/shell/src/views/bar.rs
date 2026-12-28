@@ -6,7 +6,7 @@ use styled_compose::painter::Shared;
 use styled_compose::Align;
 use styled_core::agents::Phase;
 use styled_core::color::{Color, Palette};
-use styled_core::config::{Ai, Badge, Count, Detail, DiskShows, Edge, Island};
+use styled_core::config::{Ai, Badge, Count, Detail, DiskShows, Edge, Island, Piece};
 use styled_core::date::{countdown, minutes, span, Date};
 use styled_core::feeds::Sky;
 use styled_core::i18n::{plural, tr, weekday_short};
@@ -82,6 +82,28 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.tip = (i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
     }
     island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
+}
+
+/// How wide an island is on a bar of the height `h`.
+pub fn width(st: &State, sh: &Shared, ctx: Ctx, i: Island, h: f32) -> f32 {
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
+    island(&mut f, st, ctx, i);
+    f.x.ceil()
+}
+/// An island as a part of the second bar, at `r`.
+pub fn inline(ui: &mut Ui, i: Island, r: Rect) {
+    let (st, ctx, c) = (ui.st, ui.ctx, ui.c);
+    let sh = ui.p.shared();
+    if let Some((label, act)) = whole(st, i) {
+        let s = ui.spot(r.inset(1.0, 3.0), &label, 9.0, act);
+        s.alt = Act::Open(What::Menu(Menu::Bar));
+        s.detail = detail(st, i);
+    }
+    island(&mut Flow { ui: Some(ui), sh, c, x: r.x, h: r.h }, st, ctx, i);
+}
+/// Which of the network, the sound and the battery are left for this bar.
+pub fn quick_here(st: &State) -> [bool; 3] {
+    [!st.cfg.on_top(Piece::Wifi), !st.cfg.on_top(Piece::Sound), st.battery.is_some() && !st.cfg.on_top(Piece::Battery)]
 }
 
 /// What an island says, in words.
@@ -297,7 +319,7 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
     for i in pinned_tray(st).take(slots) {
         f.add(32.0, |ui, r| super::quick::tray_icon(ui, i, r.center(32.0, 32.0)));
     }
-    let glyph = if st.cfg.bar.edge == Edge::Bottom { g::UP } else { g::DOWN };
+    let glyph = if st.cfg.bar.edge == Edge::Bottom && f.h >= H { g::UP } else { g::DOWN };
     f.add(32.0, |ui, r| {
         let q = r.center(32.0, 32.0);
         ui.out.sprites.push(Sprite { key: "arrow".into(), r: q, draw: Drawn::Arrow(glyph), magnify: false });
@@ -316,6 +338,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::Status => {
+            let here = quick_here(st);
+            let (sky, clock) = (st.weather.as_ref().filter(|_| !st.cfg.on_top(Piece::Weather)), !st.cfg.on_top(Piece::Clock));
+            if sky.is_none() && !clock && here == [false; 3] {
+                return;
+            }
             f.gap(6.0);
             let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
                 let from = f.x;
@@ -330,7 +357,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     s.detail = detail;
                 }
             };
-            if let Some(w) = &st.weather {
+            if let Some(w) = sky {
                 chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
                     f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
                     f.gap(5.0);
@@ -338,7 +365,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 });
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
-            chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
+            let mut quick = |f: &mut Flow| {
                 if !st.in_use.microphone.is_empty() {
                     f.icon(g::MIC, 13.0, c.warn);
                     f.gap(7.0);
@@ -347,16 +374,26 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.icon(g::CAMERA, 13.0, c.good);
                     f.gap(7.0);
                 }
-                f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim });
-                f.gap(8.0);
-                f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
-                if let Some(b) = &st.battery {
-                    f.gap(8.0);
+                if here[0] {
+                    f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim });
+                }
+                if here[1] {
+                    f.gap(if here[0] { 8.0 } else { 0.0 });
+                    f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
+                }
+                if let Some(b) = st.battery.as_ref().filter(|_| here[2]) {
+                    f.gap(if here[0] || here[1] { 8.0 } else { 0.0 });
                     f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
                     f.gap(3.0);
                     f.sized(&format!("{}%", b.percent), "88%", 12.5, 400, c.dim);
                 }
-            });
+            };
+            if here != [false; 3] {
+                chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut quick);
+            }
+            if !clock {
+                return f.gap(6.0);
+            }
             let now = styled_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
@@ -424,7 +461,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let cfg = &st.cfg.ai;
             if cfg.detail == Detail::Rings && on_bar(st).next().is_some() {
                 // One small thing, quiet until a limit is nearly used up. The rest is a click away.
-                f.x = (f.h - 24.0) / 2.0;
+                f.x += (f.h - 24.0) / 2.0 - 10.0;
                 f.add(24.0, |ui, r| {
                     for (i, (_, w)) in on_bar(st).take(3).enumerate() {
                         let v = w.as_ref().map_or(0.0, |w| w.used / 100.0);
@@ -455,7 +492,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         Island::Notifications => {
             // The badge sits on the bell, so that the island is as wide with one as without.
-            f.x = 0.0;
+            f.x -= 10.0;
             f.add(f.h, |ui, r| {
                 let (unread, off) = (st.unread(), st.cfg.alerts.do_not_disturb);
                 ui.p.icon(g::BELL, r, 17.0, if unread > 0 && !off { c.text } else { c.dim });
@@ -502,7 +539,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.text(&span(st.screen.total(day)), 13.0, 600, c.text);
         }
         Island::Wallpaper => {
-            f.x = 5.0;
+            f.x -= 5.0;
             f.add(74.0, |ui, r| {
                 let r = r.inset(0.0, 5.0);
                 match &st.wallpaper {

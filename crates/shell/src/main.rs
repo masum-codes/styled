@@ -27,6 +27,7 @@ mod state;
 mod surface;
 mod take;
 mod tongue;
+mod topbar;
 mod ui;
 mod uia;
 mod update;

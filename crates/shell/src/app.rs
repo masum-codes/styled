@@ -239,6 +239,8 @@ pub struct App {
     pub screens: Vec<Overlay>,
     /// The widgets on the desktop.
     pub board: Option<crate::board::Board>,
+    /// The second bar, on each screen.
+    pub tops: Vec<crate::topbar::TopBar>,
     pub shown: Shown,
     pub dirty: u32,
     timers: Vec<(Tick, Instant)>,
@@ -407,6 +409,7 @@ impl App {
             to,
             screens: vec![],
             board: None,
+            tops: vec![],
             shown: Shown::default(),
             dirty: topic::ALL,
             timers: vec![],
@@ -599,7 +602,8 @@ impl App {
             }
         }
         let board = self.tick_board(now);
-        self.timers.iter().map(|t| t.1).chain(next).chain(board).min()
+        let top = self.tick_top(now);
+        self.timers.iter().map(|t| t.1).chain(next).chain(board).chain(top).min()
     }
 
     fn refresh(&mut self, dirty: u32) {
@@ -613,11 +617,12 @@ impl App {
                 s.vanish(vanished);
             }
         }
-        self.st.isle_under = self.zoomed && self.st.cfg.island.yields && ![&self.shown.panel, &self.shown.under].into_iter().flatten().any(|p| matches!(p.what, What::Settings(_)));
+        self.st.isle_under = self.zoomed && self.st.cfg.island.yields && !self.st.cfg.docked() && ![&self.shown.panel, &self.shown.under].into_iter().flatten().any(|p| matches!(p.what, What::Settings(_)));
         for s in &mut self.screens {
             failed |= s.refresh(&self.st, self.motion, &self.shown, dirty).is_err();
         }
         failed |= !self.refresh_board(dirty);
+        failed |= !self.refresh_top(dirty);
         // The graphics device can be taken away at any time: a driver update, a crash, sleep.
         if failed && self.gfx.recover() {
             self.restyle();
@@ -625,6 +630,7 @@ impl App {
                 let _ = s.refresh(&self.st, self.motion, &self.shown, topic::ALL);
             }
             self.refresh_board(topic::ALL);
+            self.refresh_top(topic::ALL);
         }
         let wanted: Vec<String> = self.st.wanted.borrow_mut().drain().collect();
         self.take_off();
@@ -658,7 +664,8 @@ impl App {
             _ => None,
         };
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
-        let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured) || self.on_board(Gadget::Computer) || self.on_leaf(Leaf::Computer);
+        let above = Island::ALL.iter().any(|i| measured(i) && self.st.cfg.island_on_top(*i));
+        let stats = widget.is_some_and(|i| measured(&i)) || above && !self.game || bar && self.st.cfg.bar.order.iter().any(measured) || self.on_board(Gadget::Computer) || self.on_leaf(Leaf::Computer);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
@@ -881,7 +888,7 @@ impl App {
                     _ => false,
                 };
                 jobs::limits(&self.link, &self.st.cfg.ai, Duration::from_secs(if seen { 50 } else { 290 }), seen);
-                self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) || self.on_board(Gadget::Limits) { 60_000 } else { 600_000 });
+                self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) || self.st.cfg.island_on_top(Island::Ai) || self.on_board(Gadget::Limits) { 60_000 } else { 600_000 });
             }
             Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {
                 let now = styled_platform::agents::root().and_then(|r| styled_platform::agents::stamp(&r));
@@ -1387,7 +1394,7 @@ impl App {
             }
             Msg::Sound(s) => {
                 // While a slider is being dragged it knows better.
-                let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));
+                let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..)) || self.board.as_ref().is_some_and(|b| b.sliding());
                 if !mine && st.sound != s {
                     st.sound = s;
                     self.dirty |= topic::SOUND;
@@ -1740,6 +1747,7 @@ impl App {
             let _ = s.restyle(&self.st, self.motion, solid, wall);
         }
         self.restyle_board();
+        self.restyle_top();
         self.style_windows();
         self.dirty = topic::ALL;
     }
@@ -1759,6 +1767,7 @@ impl App {
     }
     fn build(&mut self) -> Result<()> {
         self.board = None;
+        self.tops.clear();
         self.screens.clear();
         for m in self.monitors() {
             self.screens.push(Overlay::new(&self.gfx, &self.st, &m)?);
@@ -1774,6 +1783,7 @@ impl App {
         }
         self.restyle();
         self.build_board();
+        self.build_top();
         self.reserve();
         Ok(())
     }
@@ -1954,6 +1964,7 @@ impl App {
         for s in &mut self.screens {
             s.reserve(&self.st, on);
         }
+        self.reserve_top();
     }
 
     pub fn refresh_apps(&mut self) {
@@ -2125,6 +2136,7 @@ impl App {
     }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
+        self.aside_top();
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
             let full = self.covered.contains(&id);
@@ -2276,6 +2288,9 @@ impl App {
             _ => from,
         };
         let from = from.or_else(|| {
+            if let Some(r) = self.top_button(monitor, &what) {
+                return Some(r);
+            }
             let s = self.screen(monitor)?;
             if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&what).is_none() {
                 return s.island(island).or_else(|| s.row());
@@ -2363,11 +2378,17 @@ impl App {
         self.soft = true;
         self.dirty |= topic::VIEW;
     }
+    /// How loud each app is: asked for only while something shows it.
+    pub fn hear_apps(&self, on: bool) {
+        let w = &self.st.cfg.widgets;
+        let card = w.on && w.list.iter().any(|c| (c.kind, c.size) == (Gadget::Sound, styled_core::config::Extent::Large));
+        let _ = self.to.audio.send(audio::Cmd::Watch(on || card));
+    }
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {
         self.st.mixer = false;
         let watch = matches!(w, What::Quick(Quick::Sound));
-        let _ = self.to.audio.send(audio::Cmd::Watch(watch));
+        self.hear_apps(watch);
         match w {
             What::Start | What::Spot => {
                 self.st.drafts.insert(Field::Search, TextBox::default());
@@ -2418,8 +2439,7 @@ impl App {
                 for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
-                self.show_dye(Dye::Bell);
-                self.show_dye(Dye::Icon);
+                [Dye::Bell, Dye::Icon].into_iter().chain(Dye::RINGS).for_each(|d| self.show_dye(d));
                 self.st.autostart = crate::install::autostart();
                 self.st.installed = crate::install::installed();
             }
@@ -2440,7 +2460,7 @@ impl App {
         if matches!(p.what, What::Welcome(_)) && !self.st.cfg.general.welcomed {
             self.set(|c| c.general.welcomed = true);
         }
-        let _ = self.to.audio.send(audio::Cmd::Watch(false));
+        self.hear_apps(false);
         self.focus = None;
         self.soft = false;
         self.switch_cursor = None;
@@ -3044,6 +3064,9 @@ impl App {
         if was.look.icon != now.look.icon {
             self.show_dye(Dye::Icon);
         }
+        if was.widgets.rings != now.widgets.rings {
+            Dye::RINGS.into_iter().for_each(|d| self.show_dye(d));
+        }
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);
@@ -3087,8 +3110,19 @@ impl App {
         if was.general.settings != now.general.settings {
             self.style_windows();
         }
+        if was.top != now.top || was.bar.edge != now.bar.edge || was.docked() != now.docked() {
+            self.build_top();
+            // Windows move out of the way once the slider is let go, not all the time.
+            if !matches!(self.grab, crate::input::Grab::Slide(..)) {
+                self.reserve_top();
+            }
+        }
         if was.widgets != now.widgets {
+            if was.widgets.scale != now.widgets.scale {
+                self.board = None;
+            }
             self.build_board();
+            self.hear_apps(matches!(self.panel(), Some(What::Quick(Quick::Sound))) || self.st.mixer);
             self.dirty |= topic::VIEW;
         }
         if !now.alerts.shots || !now.feeds.clipboard {

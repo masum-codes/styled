@@ -128,12 +128,20 @@ pub struct Spot {
     pub value: f32,
     /// Shown in a bubble while hovering.
     pub tip: Option<String>,
+    /// Only the circle in it counts, not its corners.
+    pub round: bool,
     /// Can be dragged along the bar.
     pub drag: Option<String>,
     /// Something of the stash that can be dragged into other programs.
     pub take: Option<u64>,
     /// The sprite that gives way when this is pressed.
     pub pic: Option<String>,
+}
+
+impl Spot {
+    pub fn holds(&self, x: f32, y: f32) -> bool {
+        self.r.contains(x, y) && (!self.round || (x - self.r.cx()).hypot(y - self.r.cy()) <= self.r.w / 2.0)
+    }
 }
 
 /// A picture that keeps its identity between redraws, so it can glide to its new place.
@@ -275,7 +283,7 @@ impl<'a, 'p> Ui<'a, 'p> {
             role: Role::Button,
             glow: Some(glow),
             value: 0.0,
-            tip: None,
+            round: false, tip: None,
             drag: None,
             take: None,
             pic: None,
@@ -447,11 +455,19 @@ pub fn measure(w: f32) -> (f32, f32, f32) {
 }
 /// The mark of the app, as its icon: a window split into four panes of different sizes.
 pub fn panes(p: &Painter, r: Rect, col: Color) {
+    split(p, r, &shine(col));
+}
+/// The same, of clear glass: light on dark, dark on light, and what is behind shows through.
+pub fn clear_panes(p: &Painter, r: Rect, c: &Palette) {
+    let of = |a: f32| if c.dark { Color::WHITE.alpha(a) } else { c.text.alpha(a) };
+    split(p, r, &[(0.0, of(0.92)), (0.5, of(0.62)), (1.0, of(0.38))]);
+}
+fn split(p: &Painter, r: Rect, light: &[(f32, Color)]) {
     let (small, gap, round) = measure(r.w);
     let big = r.w - gap - small;
     let (x, y) = (r.x + big + gap, r.y + big + gap);
     let of = [rect(r.x, r.y, big, big), rect(x, r.y, small, big), rect(r.x, y, small, small), rect(r.x + small + gap, y, big, small)];
-    p.pieces(r, &of, round, &shine(col));
+    p.pieces(r, &of, round, light);
 }
 /// Where the mark is in its place on the bar.
 pub fn marked(r: Rect) -> Rect {

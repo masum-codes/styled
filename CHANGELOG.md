@@ -6,6 +6,22 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
+## 1.0.3
+
+- A second bar at the top of the screen, if you want one: Settings, Bar, "Bar at the top". Its height and width are sliders, everything in it
+  grows along, and its background can be switched off, so that only the signs and words are left.
+- You choose what the top bar shows: the app in front, clock, notifications, Wi-Fi, sound, battery, weather, processor, memory, disks, AI
+  limits, tray icons and more. What is on it is not on the taskbar, and it goes back there when you take it off.
+- The dynamic island lies in the middle of the top bar and opens downwards from there. One switch next to the settings of the bar turns the
+  island on or off.
+- The mark of Styled at its left end opens a menu: about this PC, settings, Microsoft Store, file explorer, force quit, sleep, restart, shut
+  down, lock screen and sign out.
+- The computer widget is as large as the clock, with its four rings one inside the other. They are white, and each can have its own colour
+  in Settings, Widgets. Whoever had it in the medium size gets the small one once.
+- New widget: sound. The volume as a bar to drag, what it plays through, and silence, in one widget as large as the clock. The larger sizes
+  add the devices and the volume of single apps.
+- All widgets together can be made smaller or larger: Settings, Widgets, "Size of all widgets".
+
 ## 1.0.2
 
 - Window layouts: drag a window to the top of the screen and a small glass panel offers halves, thirds, quarters and more. Let it go on a

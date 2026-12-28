@@ -10,7 +10,7 @@ use crate::win;
 use styled_compose::parts::{Frame, Lens};
 use styled_compose::play::{Away, Carrier, Cover, Held, Touch};
 use styled_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
-use styled_core::config::{Edge, Island};
+use styled_core::config::{Edge, Island, Piece};
 use styled_core::{rect, Rect};
 use styled_motion::Motion;
 use styled_platform::taskbar::Strip;
@@ -47,7 +47,12 @@ pub struct Cargo {
 
 /// Which island a panel grows out of, if it does.
 pub fn grows_from(st: &State, w: &What) -> Option<Island> {
-    if st.cfg.bar.floating_panels {
+    let above = match w {
+        What::Home => st.cfg.on_top(Piece::Clock),
+        What::Quick(_) => [Piece::Wifi, Piece::Sound, Piece::Battery].iter().any(|p| st.cfg.on_top(*p)),
+        _ => false,
+    };
+    if st.cfg.bar.floating_panels || above {
         None
     } else {
         panel_owner(w)
@@ -342,8 +347,8 @@ impl Overlay {
     /// All of the bar, from its first island to its last, at rest.
     pub fn row(&self) -> Option<Rect> {
         let (l, r) = self.bar.iter().fold((f32::MAX, f32::MIN), |a, b| (a.0.min(b.1.rect.x), a.1.max(b.1.rect.right())));
-        // All of them lie on one line, and this one is always there.
-        let pill = self.island(Island::Status)?;
+        // All of them lie on one line, and one of these is always there.
+        let pill = self.island(Island::Status).or_else(|| self.island(Island::Apps))?;
         Some(rect(l, pill.cy() - views::bar::PILL_H / 2.0, r - l, views::bar::PILL_H))
     }
     /// The dynamic island, in units of the interface.
@@ -454,6 +459,7 @@ impl Overlay {
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // It says itself where it is.
                 What::Clips => layout::held(cx.ctx, rect(p.from.x, p.from.y, s.0, s.1)),
+                _ if layout::in_top(st, p.from) => layout::below(st, cx.ctx, p.from, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
                 w if st.cfg.bar.floating_panels && panel_owner(w).is_some() => layout::popover(st, cx.ctx, p.from, s),
@@ -467,7 +473,7 @@ impl Overlay {
                 What::Menu(_) if p.from.w > 0.0 => (if r.x < root.x { r.right() } else { r.x }, p.from.cy()),
                 What::Menu(_) => (p.from.x, p.from.y),
                 _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
-                _ => (p.from.cx(), if bottom { r.bottom() } else { r.y }),
+                _ => (p.from.cx(), if bottom && !layout::in_top(st, p.from) { r.bottom() } else { r.y }),
             };
             (at.0 * k, at.1 * k)
         };
@@ -483,7 +489,11 @@ impl Overlay {
                 }
                 (None, Some(p)) => {
                     let r = rect_of(&p);
-                    let anchor = if p.what == What::Clips { (0.5, 0.5) } else { anchor };
+                    let anchor = match p.what {
+                        What::Clips => (0.5, 0.5),
+                        _ if anchor == edge && layout::in_top(st, p.from) => (0.5, 0.0),
+                        _ => anchor,
+                    };
                     let s = Surface::new(&cx, &self.style, size, &p.what, r, anchor)?;
                     self.panels.Children()?.InsertAtTop(&s.glass.root)?;
                     let time = if p.what == What::Switcher { motion.popover().mul_f32(0.6) } else { motion.popover() };
@@ -621,8 +631,13 @@ impl Overlay {
         let (w, h) = views::dynamic::size(st);
         let s = ((w * z).min(self.ctx.w - 2.0 * layout::MARGIN), h * z);
         let up = layout::lift(st, self.ctx);
-        let r = match st.cfg.island.place {
+        let r = match st.cfg.island.place.filter(|_| !st.cfg.docked()) {
             Some(p) => layout::put(self.ctx, p, s),
+            // In the second bar. What is higher hangs out of it.
+            None if st.cfg.docked() => {
+                let from = if st.cfg.top.width < 1.0 { 4.0 } else { 0.0 };
+                rect(((self.ctx.w - s.0) / 2.0).round(), from + ((st.cfg.top.height - s.1) / 2.0).max(2.0), s.0, s.1)
+            }
             // Below the bar, if that is up there.
             None => rect(((self.ctx.w - s.0) / 2.0).round(), if st.cfg.bar.edge == Edge::Top && up < 60.0 { 76.0 + up } else { 8.0 }, s.0, s.1),
         };

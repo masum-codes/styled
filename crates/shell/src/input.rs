@@ -78,7 +78,7 @@ impl App {
     }
 
     pub fn input(&mut self, e: Ev) {
-        if self.board_input(&e) {
+        if self.board_input(&e) || self.top_input(&e) {
             return;
         }
         match e {
@@ -212,6 +212,9 @@ impl App {
             Grab::Window => {}
             Grab::Place(bar, dx, dy) => {
                 let (bar, s) = (*bar, &self.screens[n]);
+                if !bar && self.st.cfg.docked() {
+                    return;
+                }
                 let Some(r) = (if bar { s.row() } else { s.isle_rect() }) else { return };
                 let p = crate::layout::place_of(s.ctx, (x - dx, y - dy), (r.w, r.h));
                 self.set(|c| *(if bar { &mut c.bar.place } else { &mut c.island.place }) = Some(p));
@@ -390,7 +393,7 @@ impl App {
             self.after(Tick::Tip, rest);
         }
     }
-    fn hide_tip(&mut self) {
+    pub fn hide_tip(&mut self) {
         self.cancel(Tick::Tip);
         if self.shown.tip.take().is_some() {
             self.dirty |= topic::VIEW;
@@ -398,6 +401,13 @@ impl App {
     }
     /// The pointer has rested on something long enough.
     pub fn show_tip(&mut self) {
+        if let Some((t, monitor, from)) = self.board_tip() {
+            if self.shown.menu.is_none() {
+                self.shown.tip = Some(Panel { what: What::Tip(t), monitor, from });
+                self.dirty |= topic::VIEW;
+            }
+            return;
+        }
         let Some((win, slot, Some(place))) = self.hover else { return };
         let Some(n) = self.index(win) else { return };
         if !matches!(self.grab, Grab::None) || self.shown.menu.is_some() {
@@ -649,6 +659,13 @@ impl App {
         }
     }
 
+    /// One on a widget. One that is taller than wide goes from the bottom to the top.
+    pub fn slide_in(&mut self, s: &Slide, r: Rect, x: f32, y: f32) {
+        if r.h > r.w {
+            return self.slide_to(s, ((r.bottom() - r.w / 2.0 - y) / (r.h - r.w)).clamp(0.0, 1.0));
+        }
+        self.slide(s, r, r.h > 26.0, x);
+    }
     fn slide(&mut self, s: &Slide, r: Rect, thick: bool, x: f32) {
         let v = if thick { (x - r.x - r.h / 2.0) / (r.w - r.h) } else { (x - r.x) / r.w };
         self.slide_to(s, v.clamp(0.0, 1.0));
@@ -683,6 +700,8 @@ impl App {
                     self.dirty |= topic::MEDIA;
                 }
             }
+            Slide::TopHeight => self.set(|c| c.top.height = (styled_core::config::Top::HEIGHT.0 + (styled_core::config::Top::HEIGHT.1 - styled_core::config::Top::HEIGHT.0) * v).round()),
+            Slide::TopWidth => self.set(|c| c.top.width = step(styled_core::config::Top::WIDTH, v)),
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
             Slide::Hue(of, i) => {
                 let mut hsv = self.st.hsv(*of);
@@ -717,7 +736,10 @@ impl App {
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
         }
     }
-    fn slide_end(&mut self, s: &Slide) {
+    pub fn slide_end(&mut self, s: &Slide) {
+        if matches!(s, Slide::TopHeight | Slide::TopWidth) {
+            return self.reserve_top();
+        }
         if *s == Slide::Ring {
             return self.later(Tick::Ring, 60);
         }

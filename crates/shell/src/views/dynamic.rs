@@ -26,6 +26,10 @@ const SIGN: f32 = 18.0;
 const ROW: f32 = 36.0;
 const EMPTY: f32 = 84.0;
 
+/// As high as the second bar has room for, if it lies in that.
+fn fits(st: &State, h: f32) -> f32 {
+    if st.cfg.docked() { h.min((st.cfg.top.height - 4.0) / st.cfg.island.size) } else { h }
+}
 /// About as many lines as the words of a message take.
 fn lines(t: &str) -> f32 {
     let n: usize = t.lines().map(|l| l.chars().count().div_ceil(48).max(1)).sum();
@@ -102,7 +106,7 @@ pub fn key(st: &State) -> String {
 pub fn size(st: &State) -> (f32, f32) {
     let Some(i) = st.isle() else { return (0.0, 0.0) };
     if i.flash {
-        return (if matches!(st.flash, Some((Flash::Came(_) | Flash::Copied(_) | Flash::Loaded(_), _))) { 300.0 } else { 236.0 }, 40.0);
+        return (if matches!(st.flash, Some((Flash::Came(_) | Flash::Copied(_) | Flash::Loaded(_), _))) { 300.0 } else { 236.0 }, fits(st, 40.0));
     }
     if i.speech {
         return super::speech::size(st);
@@ -132,7 +136,7 @@ pub fn size(st: &State) -> (f32, f32) {
         (false, false) if st.weather.is_some() => (158.0, 34.0),
         (false, false) => (116.0f32, 32.0f32),
     };
-    ((w * cfg.width).round() + SIGN * signs(st, &i).len() as f32, (h * cfg.height).round())
+    ((w * cfg.width).round() + SIGN * signs(st, &i).len() as f32, fits(st, (h * cfg.height).round()))
 }
 
 pub fn draw(ui: &mut Ui) {

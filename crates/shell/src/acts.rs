@@ -55,7 +55,7 @@ impl App {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
-                    let from = (self.st.cfg.bar.floating_panels && panel_owner(&w).is_some() || matches!(w, What::Widget(styled_core::config::Island::Apps))).then_some(at.from);
+                    let from = (crate::overlay::grows_from(&self.st, &w).is_none() && panel_owner(&w).is_some() || matches!(w, What::Widget(styled_core::config::Island::Apps))).then_some(at.from);
                     self.open(w, Some(at.monitor), from)
                 }
             }
@@ -291,6 +291,12 @@ impl App {
                 });
             }
             Act::NoteDismiss(id) => self.dismiss(id),
+            Act::PickRing(i) => {
+                self.commit_field();
+                self.st.ring = i;
+                self.show_dye(Dye::RINGS[i]);
+                self.dirty |= topic::VIEW;
+            }
             Act::Tune(t) => {
                 self.set(|c| (c.alerts.tune, c.alerts.sound) = (t.into(), true));
                 self.ring_out();
@@ -382,7 +388,7 @@ impl App {
             }
             Act::Mixer => {
                 self.st.mixer ^= true;
-                let _ = self.to.audio.send(audio::Cmd::Watch(self.st.mixer));
+                self.hear_apps(self.st.mixer);
                 self.dirty |= topic::SOUND;
             }
             Act::Mute => {
@@ -759,7 +765,11 @@ impl App {
         }
     }
     pub fn set_dye(&mut self, of: Dye, hex: String) {
-        self.set(|c| *(if of == Dye::Bell { &mut c.alerts.badge_colour } else { &mut c.look.icon }) = hex);
+        self.set(|c| match (of, of.ring()) {
+            (_, Some(i)) => c.widgets.rings[i] = hex,
+            (Dye::Bell, _) => c.alerts.badge_colour = hex,
+            _ => c.look.icon = hex,
+        });
     }
     /// The field says what the colour is, however it was chosen.
     pub fn show_dye(&mut self, of: Dye) {

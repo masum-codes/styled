@@ -56,7 +56,8 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
-    items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
+    // What the second bar shows is not shown twice, and nothing may be left of the status.
+    items.retain(|i| !(matches!(i.kind, Island::Tray | Island::Status) && i.w <= 0.0) && !st.cfg.island_on_top(i.kind));
     // A pill without news is not missed, unless a panel is to grow out of it.
     let silent = !st.cfg.bar.greeting && matches!(st.pill(), Pill::Idle) && grown.is_none_or(|g| g.0 != Island::Pill);
     items.retain(|i| i.kind != Island::Pill || !silent);
@@ -148,6 +149,17 @@ pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect 
     let y = if st.cfg.bar.edge == Edge::Bottom { from.y.min(bottom + 3.0) - gap - s.1 } else { from.bottom().max(MARGIN + up + bar::PILL_H - 3.0) + gap };
     rect(x, y.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
 }
+/// Whether something begins in the second bar, at the top.
+pub fn in_top(st: &State, from: Rect) -> bool {
+    let h = st.cfg.top_height();
+    h > 0.0 && from.h > 0.0 && from.bottom() <= h + 1.0
+}
+/// A panel of size `s` below that bar.
+pub fn below(st: &State, ctx: Ctx, from: Rect, s: (f32, f32)) -> Rect {
+    let y = st.cfg.top_height() + 8.0;
+    let (w, h) = (s.0.min((ctx.w - 2.0 * MARGIN).max(1.0)), s.1.min((ctx.h - y - MARGIN).max(1.0)));
+    rect((from.cx() - w / 2.0).clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN)), y, w, h)
+}
 /// A menu at a point: beside the pointer, or next to the bar, never off the screen.
 pub fn at(st: &State, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
     let bottom = st.cfg.bar.edge == Edge::Bottom;
@@ -200,6 +212,7 @@ pub fn search(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use styled_core::config::Piece;
     use styled_compose::Gfx;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = styled_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None };
@@ -260,6 +273,26 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn nothing_is_in_both_bars() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        let has = |st: &State, ctx: &mut Ctx, i| islands(st, &sh, ctx, None).iter().any(|x| x.0 == i);
+        assert!(has(&st, &mut ctx, Island::Status) && has(&st, &mut ctx, Island::Notifications));
+        st.cfg.top.on = true;
+        assert!(!has(&st, &mut ctx, Island::Status) && !has(&st, &mut ctx, Island::Notifications) && has(&st, &mut ctx, Island::Apps));
+        st.cfg.top.items = vec![Piece::Wifi, Piece::Cpu];
+        st.cfg.bar.order.push(Island::Cpu);
+        assert!(has(&st, &mut ctx, Island::Status) && has(&st, &mut ctx, Island::Notifications) && !has(&st, &mut ctx, Island::Cpu), "only what was chosen");
+        assert_eq!(crate::views::bar::quick_here(&st)[..2], [false, true]);
+        // What opens from it opens below it, and all of it can be seen.
+        let from = rect(1800.0, 3.0, 110.0, 26.0);
+        let r = below(&st, ctx, from, (400.0, 2000.0));
+        assert!(in_top(&st, from) && !in_top(&st, rect(1800.0, 1030.0, 100.0, 40.0)));
+        assert!(r.y > st.cfg.top_height() && r.right() <= ctx.w - MARGIN && r.bottom() <= ctx.h - MARGIN);
+        st.cfg.bar.edge = Edge::Top;
+        assert!(has(&st, &mut ctx, Island::Status), "with the bar at the top there is no second one");
     }
     #[test]
     fn the_tray_only_takes_space_while_there_are_icons() {

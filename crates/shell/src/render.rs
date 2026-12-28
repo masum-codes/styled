@@ -45,6 +45,16 @@ pub fn run(args: &[String]) -> Result<()> {
         let gfx = Gfx::new()?;
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        st.cfg.top.on = has("top") || has("topall");
+        if has("topall") {
+            st.cfg.top.items = styled_core::config::Piece::ALL.to_vec();
+        }
+        if val("topheight").is_some() {
+            st.cfg.top.height = val("topheight").and_then(|h| h.parse().ok()).unwrap_or(32.0);
+        }
+        if has("half") {
+            st.cfg.top.width = 0.5;
+        }
         if let Some(c) = val("icon") {
             st.cfg.look.icon = c.into();
         }
@@ -449,6 +459,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "weather" => What::Weather,
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-icon" => What::Menu(Menu::Start),
+        "menu-mark" => What::Menu(Menu::Mark),
         "menu-power" => What::Menu(Menu::Power),
         // Those of this computer.
         "menu-desk" | "menu-desk-view" | "menu-desk-new" => {
@@ -473,6 +484,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome0" => What::Welcome(0),
         "welcome1" => What::Welcome(1),
         "welcome2" => What::Welcome(2),
+        "topbar" => What::TopBar,
         _ => match name.split_once('-') {
             Some(("settings", "languages")) => {
                 st.speech.choose = true;

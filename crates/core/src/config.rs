@@ -52,7 +52,7 @@ choice!(
 );
 choice!(
     /// What a widget on the desktop shows: `Clock` in numbers, `Dial` with hands.
-    Gadget { Clock, Dial, Calendar, Weather, Music, Computer, Limits, Screen }
+    Gadget { Clock, Dial, Calendar, Weather, Music, Computer, Limits, Screen, Sound }
 );
 choice!(
     /// How large a widget is.
@@ -131,6 +131,7 @@ pub struct Config {
     pub general: General,
     pub look: Look,
     pub bar: Bar,
+    pub top: Top,
     pub home: Home,
     pub weather: WeatherCfg,
     pub search: SearchCfg,
@@ -145,6 +146,113 @@ pub struct Config {
     pub keys: crate::keys::Keys,
 }
 
+/// What the second bar can show, from the left to the right.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Piece {
+    App,
+    Tray,
+    Wallpaper,
+    ScreenTime,
+    Github,
+    Ai,
+    Network,
+    Disk,
+    Cpu,
+    Memory,
+    Weather,
+    Wifi,
+    Sound,
+    Battery,
+    Notifications,
+    Clock,
+}
+impl Piece {
+    pub const ALL: [Piece; 16] = [
+        Piece::App,
+        Piece::Tray,
+        Piece::Wallpaper,
+        Piece::ScreenTime,
+        Piece::Github,
+        Piece::Ai,
+        Piece::Network,
+        Piece::Disk,
+        Piece::Cpu,
+        Piece::Memory,
+        Piece::Weather,
+        Piece::Wifi,
+        Piece::Sound,
+        Piece::Battery,
+        Piece::Notifications,
+        Piece::Clock,
+    ];
+    /// The island of the other bar that is the same.
+    pub fn island(self) -> Option<Island> {
+        Some(match self {
+            Piece::Tray => Island::Tray,
+            Piece::Wallpaper => Island::Wallpaper,
+            Piece::ScreenTime => Island::ScreenTime,
+            Piece::Github => Island::Github,
+            Piece::Ai => Island::Ai,
+            Piece::Network => Island::Network,
+            Piece::Disk => Island::Disk,
+            Piece::Cpu => Island::Cpu,
+            Piece::Memory => Island::Memory,
+            Piece::Notifications => Island::Notifications,
+            _ => return None,
+        })
+    }
+}
+
+/// The second bar, at the top of the screen.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Top {
+    pub on: bool,
+    /// Everything in it grows with that.
+    pub height: f32,
+    /// How much of the screen it takes, up to 1.
+    pub width: f32,
+    /// The glass. Without it there are only signs and words.
+    pub background: bool,
+    /// What it shows. That is not on the other bar then.
+    pub items: Vec<Piece>,
+}
+impl Top {
+    pub const HEIGHT: (f32, f32) = (24.0, 56.0);
+    pub const WIDTH: (f32, f32) = (0.5, 1.0);
+    fn repair(&mut self) {
+        let one = |v: f32, r: (f32, f32), usual: f32| if v.is_finite() { v.clamp(r.0, r.1) } else { usual };
+        self.height = one(self.height, Self::HEIGHT, 32.0).round();
+        self.width = one(self.width, Self::WIDTH, 1.0);
+        let had = std::mem::take(&mut self.items);
+        self.items = Piece::ALL.into_iter().filter(|p| had.contains(p)).collect();
+    }
+}
+impl Default for Top {
+    fn default() -> Self {
+        Self { on: false, height: 32.0, width: 1.0, background: true, items: vec![Piece::App, Piece::Weather, Piece::Wifi, Piece::Sound, Piece::Battery, Piece::Notifications, Piece::Clock] }
+    }
+}
+impl Config {
+    /// Whether the second bar is there and shows this.
+    pub fn on_top(&self, p: Piece) -> bool {
+        self.top_height() > 0.0 && self.top.items.contains(&p)
+    }
+    /// Whether the dynamic island has its place in the middle of the second bar.
+    pub fn docked(&self) -> bool {
+        self.island.on && self.top_height() > 0.0
+    }
+    pub fn island_on_top(&self, i: Island) -> bool {
+        Piece::ALL.into_iter().any(|p| p.island() == Some(i) && self.on_top(p))
+    }
+    /// How much of the screen the second bar needs. The other one may be up there itself; then there is only that.
+    pub fn top_height(&self) -> f32 {
+        let gap = if self.top.width < 1.0 { 6.0 } else { 0.0 };
+        if self.top.on && self.bar.edge == Edge::Bottom { self.top.height + gap } else { 0.0 }
+    }
+}
+
 /// The widgets on the desktop.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -154,6 +262,12 @@ pub struct Widgets {
     pub drag: bool,
     /// The clock with hands has one for the seconds.
     pub seconds: bool,
+    /// How large all of them are, next to everything else of Styled.
+    pub scale: f32,
+    /// The colours of the processor, the memory, the disk and the network; an empty one is white.
+    /// Nothing at all is a file from before 1.0.3.
+    #[serde(default)]
+    pub rings: Vec<String>,
     pub list: Vec<Card>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -169,8 +283,8 @@ pub struct Card {
 }
 impl Default for Widgets {
     fn default() -> Self {
-        let mut w = Self { on: true, drag: false, seconds: true, list: vec![] };
-        for (kind, size) in [(Gadget::Dial, Extent::Small), (Gadget::Calendar, Extent::Small), (Gadget::Weather, Extent::Medium), (Gadget::Music, Extent::Medium), (Gadget::Computer, Extent::Medium)] {
+        let mut w = Self { on: true, drag: false, seconds: true, scale: 1.0, rings: vec![String::new(); 4], list: vec![] };
+        for (kind, size) in [(Gadget::Dial, Extent::Small), (Gadget::Calendar, Extent::Small), (Gadget::Weather, Extent::Medium), (Gadget::Music, Extent::Medium), (Gadget::Computer, Extent::Small)] {
             w.add(kind, size);
         }
         w
@@ -189,6 +303,13 @@ impl Widgets {
     }
     fn repair(&mut self) {
         self.list.truncate(Self::MOST);
+        // Its rings lie one inside the other since 1.0.3, and it is as large as the clock.
+        if self.rings.is_empty() {
+            self.list.iter_mut().filter(|c| c.kind == Gadget::Computer && c.size == Extent::Medium).for_each(|c| c.size = Extent::Small);
+        }
+        self.rings.resize(4, String::new());
+        self.scale = if self.scale.is_finite() { self.scale.clamp(0.7, 1.6) } else { 1.0 };
+        self.rings.iter_mut().filter(|r| Color::parse(r).is_none()).for_each(|r| r.clear());
         for i in 0..self.list.len() {
             let id = self.list[i].id;
             if id == 0 || self.list[..i].iter().any(|c| c.id == id) {
@@ -678,6 +799,7 @@ impl Config {
             general: section(&t, "general"),
             look: section(&t, "look"),
             bar: section(&t, "bar"),
+            top: section(&t, "top"),
             home: section(&t, "home"),
             weather: section(&t, "weather"),
             search: section(&t, "search"),
@@ -718,6 +840,7 @@ impl Config {
     }
     pub fn repair(&mut self) {
         self.widgets.repair();
+        self.top.repair();
         self.windows.repair();
         if self.general.language != "en" {
             self.general.language = "auto".into();
@@ -789,6 +912,30 @@ mod tests {
     fn widgets_stay_put_until_somebody_lets_them_go() {
         assert!(!Config::parse("").widgets.drag && !Config::parse("[widgets]\non = true").widgets.drag);
         assert!(Config::parse("[widgets]\ndrag = true").widgets.drag);
+    }
+    #[test]
+    fn the_second_bar_stays_in_its_bounds() {
+        let c = |s: &str| Config::parse(s);
+        assert_eq!(c("").top_height(), 0.0, "only for who wants it");
+        assert_eq!(c("[top]\non = true").top_height(), 32.0);
+        assert!(c("[top]\non = true").docked() && !c("").docked() && !c("[top]\non = true\n[island]\non = false").docked());
+        assert_eq!(c("[top]\non = true\nheight = 500.0\nwidth = 0.1").top, Top { on: true, height: 56.0, width: 0.5, ..Top::default() });
+        assert_eq!(c("[top]\non = true\n[bar]\nedge = \"top\"").top_height(), 0.0, "not two at one edge");
+        let c = c("[top]\non = true\nitems = [\"clock\", \"cpu\", \"clock\"]");
+        assert_eq!(c.top.items, [Piece::Cpu, Piece::Clock]);
+        assert!(c.on_top(Piece::Clock) && c.island_on_top(Island::Cpu) && !c.on_top(Piece::Wifi) && !c.island_on_top(Island::Memory));
+    }
+    #[test]
+    fn the_rings_of_the_computer_have_a_colour_each() {
+        let w = |s: &str| Config::parse(s).widgets;
+        let size = |w: &Widgets| w.list.iter().find(|c| c.kind == Gadget::Computer).unwrap().size;
+        let card = "[[widgets.list]]\nkind = \"computer\"\nsize = \"medium\"\n";
+        let old = w(&format!("[widgets]\non = true\n{card}"));
+        assert_eq!((size(&old), old.rings.len()), (Extent::Small, 4), "as large as the clock, once");
+        let own = w(&format!("[widgets]\nrings = [\"#4ade80\", \"loud\", \"\"]\n{card}"));
+        assert_eq!((size(&own), own.rings), (Extent::Medium, vec!["#4ade80".to_string(), String::new(), String::new(), String::new()]), "whoever makes it larger again keeps that");
+        assert_eq!(size(&w("")), Extent::Small);
+        assert_eq!((w("").scale, w("[widgets]\nscale = 9.0").scale, w("[widgets]\nscale = nan").scale), (1.0, 1.6, 1.0));
     }
     #[test]
     fn the_language_of_windows_unless_it_is_english() {

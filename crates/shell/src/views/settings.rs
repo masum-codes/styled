@@ -278,6 +278,18 @@ fn shortcut(l: &mut List, st: &State, s: Shortcut) {
     }
 }
 
+/// What a part of the second bar is called.
+fn piece_name(p: Piece) -> &'static str {
+    match p {
+        Piece::App => tr("App in front"),
+        Piece::Weather => tr("Weather"),
+        Piece::Wifi => tr("Wi-Fi"),
+        Piece::Sound => tr("Sound"),
+        Piece::Battery => tr("Battery"),
+        Piece::Clock => tr("Clock"),
+        _ => p.island().map_or("", island_name),
+    }
+}
 pub fn island_name(i: Island) -> &'static str {
     match i {
         Island::Status => tr("Clock and status"),
@@ -378,6 +390,30 @@ fn rows(l: &mut List, p: Page) {
             }
         }
         Page::Bar => {
+            l.section(tr("Top bar"));
+            let t = &cfg.top;
+            let sub = if cfg.bar.edge == Edge::Top { tr("There is room for one bar at the top, and yours is there already") } else { tr("A second bar at the top: the app in front, weather, sound, notifications and the clock") };
+            l.toggle(tr("Bar at the top"), sub, t.on, |c| c.top.on ^= true);
+            if cfg.top_height() > 0.0 {
+                l.toggle(tr("Island in the top bar"), tr("The dynamic island in the middle of it. Off, there is none"), cfg.island.on, |c| c.island.on ^= true);
+                l.toggle(tr("Background"), tr("Off, only the signs and the words are left"), t.background, |c| c.top.background ^= true);
+                let share = |v: f32, r: (f32, f32)| (v - r.0) / (r.1 - r.0);
+                for (name, sub, at, says, slide) in [
+                    (tr("Height"), tr("Everything in it grows along"), share(t.height, Top::HEIGHT), format!("{} px", t.height as u32), Slide::TopHeight),
+                    (tr("Width"), tr("Less than all of it, and it floats with round ends"), share(t.width, Top::WIDTH), format!("{:.0} %", t.width * 100.0), Slide::TopWidth),
+                ] {
+                    if let Some(q) = l.row(name, sub, 290.0) {
+                        l.ui.slider(rect(q.right() - 278.0, q.cy() - 15.0, 220.0, 30.0), at, None, name, slide);
+                        l.ui.right(&says, rect(q.right() - 50.0, q.y, 50.0, q.h), 12.5, 400, l.ui.c.text);
+                    }
+                }
+                l.section(tr("On the top bar"));
+                l.note(tr("What is on here is not on the taskbar."));
+                for p in Piece::ALL.into_iter().rev().filter(|p| *p != Piece::Battery || l.ui.st.battery.is_some()) {
+                    let on = t.items.contains(&p);
+                    l.switch(piece_name(p), "", on, Act::Set(Rc::new(move |c| if on { c.top.items.retain(|x| *x != p) } else { c.top.items.push(p) })));
+                }
+            }
             l.section(tr("Position"));
             let at = |e: Edge| {
                 let put: Change = Rc::new(move |c: &mut Config| (c.bar.edge, c.bar.place) = (e, None));
@@ -429,9 +465,13 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Always there"), tr("Shows what is paused, or else the weather and the time"), cfg.island.always, |c| c.island.always ^= true);
                 l.toggle(tr("Hide it when a window is maximised"), tr("Calls are still shown"), cfg.island.yields, |c| c.island.yields ^= true);
                 l.pick(tr("Opens"), "", picks!(cfg.island.hover, island.hover; tr("On click") => false, tr("On hover") => true));
-                let (x, y) = cfg.island.place.unwrap_or((0.5, 0.0));
-                l.percent(tr("Island: left to right"), "", x, x, Slide::IsleX);
-                l.percent(tr("Island: top to bottom"), "", y, y, Slide::IsleY);
+                if cfg.docked() {
+                    l.note(tr("It is in the middle of the top bar."));
+                } else {
+                    let (x, y) = cfg.island.place.unwrap_or((0.5, 0.0));
+                    l.percent(tr("Island: left to right"), "", x, x, Slide::IsleX);
+                    l.percent(tr("Island: top to bottom"), "", y, y, Slide::IsleY);
+                }
                 let part = |v: f32, r: (f32, f32)| (v - r.0) / (r.1 - r.0);
                 l.percent(tr("Size of everything in it"), "", part(cfg.island.size, Dynamic::SIZE), cfg.island.size, Slide::IsleSize);
                 l.percent(tr("Width"), "", part(cfg.island.width, Dynamic::WIDTH), cfg.island.width, Slide::IsleWidth);
@@ -461,7 +501,8 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Greeting"), tr("Off, it only comes out for messages, codes and timers. The clock opens Home."), cfg.bar.greeting, |c| c.bar.greeting ^= true);
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed()) {
                 let on = cfg.bar.order.contains(&i);
-                l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else if i == Island::Tray { c.bar.place_tray() } else { c.bar.order.push(i) })));
+                let sub = if cfg.island_on_top(i) { tr("On the top bar now") } else { "" };
+                l.switch(island_name(i), sub, on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else if i == Island::Tray { c.bar.place_tray() } else { c.bar.order.push(i) })));
             }
             if cfg.bar.order.contains(&Island::Tray) {
                 l.button(tr("Pin icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
@@ -749,11 +790,20 @@ fn gadgets(l: &mut List, st: &State) {
             .collect();
         l.ui.segments(q.cut_right(252.0).center(252.0, 34.0), &sizes);
     }
+    if !w.list.is_empty() {
+        let now = (w.scale * 100.0).round();
+        const SIZES: [(&str, f32); 5] = [("80 %", 0.8), ("90 %", 0.9), ("100 %", 1.0), ("120 %", 1.2), ("140 %", 1.4)];
+        let sizes = SIZES.map(|(s, v)| (s, now == (v * 100.0).round(), Rc::new(move |c: &mut Config| c.widgets.scale = v) as Change));
+        l.pick(tr("Size of all widgets"), tr("Next to small, medium and large"), &sizes);
+    }
     if w.list.iter().any(|c| c.at.is_some()) {
         l.button(tr("Line them up"), tr("Side by side at the right edge of the screen"), tr("Line up"), Act::Set(tidy()));
     }
     if w.has(Gadget::Dial) {
         l.toggle(tr("Second hand"), "", w.seconds, |c| c.widgets.seconds ^= true);
+    }
+    if w.has(Gadget::Computer) {
+        rings(l);
     }
     l.section(tr("Add a widget"));
     if w.list.len() >= Widgets::MOST {
@@ -769,6 +819,7 @@ fn gadgets(l: &mut List, st: &State) {
             Gadget::Computer => tr("Processor, memory, disk and network"),
             Gadget::Limits => tr("How much of your AI accounts is left"),
             Gadget::Screen => tr("How long you were here today, and with what"),
+            Gadget::Sound => tr("The volume, what it plays through, and silence"),
         };
         let wide: Vec<f32> = Extent::ALL.iter().map(|e| l.ui.p.measure(size_name(*e), 13.0, 600) + 26.0).collect();
         let all = wide.iter().sum::<f32>() + 12.0;
@@ -785,6 +836,24 @@ fn gadgets(l: &mut List, st: &State) {
             l.ui.button(r.center(r.w, 32.0), None, size_name(*e), Kind::Normal, Act::Set(add)).detail = format!("{}, {}", tr("Add"), name(*k));
         }
     }
+}
+
+/// The colour of each ring of the computer: first which one, then any colour for it.
+fn rings(l: &mut List) {
+    let st = l.ui.st;
+    let i = st.ring;
+    let title = tr("Colours of the rings");
+    let names = [tr("Processor"), tr("Memory"), tr("Disk"), tr("Network")];
+    l.section(tr("Computer"));
+    let wide = l.ui.p.measure(&names.concat(), 12.5, 600) + 104.0;
+    if let Some(q) = l.row(title, tr("From the outside to the inside"), wide) {
+        let which: Vec<_> = names.iter().enumerate().map(|(k, n)| (n.to_string(), k == i, Act::PickRing(k))).collect();
+        l.ui.segments(rect(q.right() - wide, q.cy() - 17.0, wide, 34.0), &which);
+    }
+    const SET: [fn(&mut Config, String); 4] = [|c, v| c.widgets.rings[0] = v, |c, v| c.widgets.rings[1] = v, |c, v| c.widgets.rings[2] = v, |c, v| c.widgets.rings[3] = v];
+    let choices = ["#ffffff", "#7aa2f7", "#a78bfa", "#f472b6", "#ef4444", "#fb923c", "#facc15", "#4ade80", "#2dd4bf"];
+    swatches(l, names[i], "", &choices, &st.dye(Dye::RINGS[i]).hex(), SET[i]);
+    any_colour(l, Dye::RINGS[i], names[i]);
 }
 
 /// Windows side by side, and sets of them.
@@ -1061,7 +1130,11 @@ fn any_colour(l: &mut List, of: Dye, what: &str) {
     l.ui.text(tr("Any colour"), rect(q.x, q.y - 2.0, 170.0, 20.0), 13.5, 400, c.text);
     l.ui.text(tr("Slide, or type its code"), rect(q.x, q.y + 18.0, 170.0, 18.0), 12.0, 400, c.faint);
     l.ui.p.circle(q.x + 15.0, q.bottom() - 17.0, 14.0, st.dye(of));
-    l.ui.field(rect(q.x + 40.0, q.bottom() - 34.0, 112.0, 34.0), Field::Colour(of), if of == Dye::Bell { Alerts::RED } else { Look::ICON }, None, 13.0);
+    l.ui.field(rect(q.x + 40.0, q.bottom() - 34.0, 112.0, 34.0), Field::Colour(of), match of {
+            Dye::Bell => Alerts::RED,
+            Dye::Icon => Look::ICON,
+            _ => "#ffffff",
+        }, None, 13.0);
     if let Some(f) = l.ui.out.spots.last_mut() {
         f.detail = tr("Any colour").into();
     }

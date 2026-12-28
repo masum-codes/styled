@@ -33,11 +33,15 @@ enum Hold {
     Press { id: u32, place: Place, label: String, button: Button, x: f32, y: f32 },
     /// Moved, held this far from its corner.
     Move { id: u32, dx: f32, dy: f32 },
+    /// A slider, and where that is.
+    Slide(Slide, Rect),
 }
 
 pub struct Board {
     m: Monitor,
+    /// Of the widgets, and how much that is of the scale of everything else.
     scale: f32,
+    zoom: f32,
     ctx: Ctx,
     show: isize,
     pub input: isize,
@@ -61,20 +65,23 @@ impl Board {
     fn new(gfx: &Rc<Gfx>, st: &State, o: &Overlay) -> Result<Board> {
         let m = o.m.clone();
         let (show, input) = win::low_pair(m.x, m.y, m.w, m.h)?;
+        let zoom = st.cfg.widgets.scale;
+        let scale = o.scale * zoom;
         let make = || {
             let c = &gfx.compositor;
             let target = unsafe { c.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(styled_platform::util::hwnd(show), false)? };
             let root = c.CreateContainerVisual()?;
             target.SetRoot(&root)?;
             Ok(Board {
-                scale: o.scale,
-                ctx: o.ctx,
+                scale,
+                zoom,
+                ctx: Ctx { w: o.ctx.w / zoom, h: o.ctx.h / zoom, ..o.ctx },
                 show,
                 input,
                 gfx: gfx.clone(),
                 _target: target,
                 root,
-                style: GlassStyle::new(gfx, Backdrop::Solid, o.scale, st.pal.shadow, st.cfg.look.round())?,
+                style: GlassStyle::new(gfx, Backdrop::Solid, scale, st.pal.shadow, st.cfg.look.round())?,
                 wall: None,
                 lens: Lens::new(gfx)?,
                 cards: vec![],
@@ -97,14 +104,19 @@ impl Board {
         Ok(b)
     }
 
+    /// A slider on one of them is held.
+    pub fn sliding(&self) -> bool {
+        matches!(self.hold, Hold::Slide(..))
+    }
     /// The part of the screen they can be in.
     fn area(&self, st: &State) -> Rect {
-        const EDGE: f32 = 20.0;
-        let bar = layout::STRIP + 8.0;
-        let top = if st.cfg.bar.edge == Edge::Top { bar } else { EDGE };
+        // The bar and the edges do not grow with them.
+        let edge = 20.0 / self.zoom;
+        let bar = (layout::STRIP + 8.0) / self.zoom;
+        let top = if st.cfg.bar.edge == Edge::Top { bar } else { edge + st.cfg.top_height() / self.zoom };
         // The taskbar of Windows is there while it is not replaced.
-        let bottom = if st.cfg.bar.edge == Edge::Bottom || !st.cfg.general.replace_taskbar { bar } else { EDGE };
-        rect(EDGE, top, self.ctx.w - 2.0 * EDGE, self.ctx.h - top - bottom)
+        let bottom = if st.cfg.bar.edge == Edge::Bottom || !st.cfg.general.replace_taskbar { bar } else { edge };
+        rect(edge, top, self.ctx.w - 2.0 * edge, self.ctx.h - top - bottom)
     }
 
     fn restyle(&mut self, st: &State, motion: Motion, solid: bool, wall: Option<&Rc<Bitmap>>) -> Result<()> {
@@ -296,8 +308,18 @@ impl App {
         }
         let (x, y) = (x as f32 / b.scale, y as f32 / b.scale);
         match *e {
+            // Over the sound widget it makes things louder or quieter.
+            Ev::Wheel(_, d, ..) => {
+                let over = b.hover.and_then(|h| self.st.cfg.widgets.list.iter().find(|c| c.id == h.0));
+                if over.is_some_and(|c| c.kind == Gadget::Sound) {
+                    let _ = self.to.audio.send(styled_platform::audio::Cmd::Step(if d > 0 { 2 } else { -2 }));
+                }
+            }
             Ev::Move(..) => self.board_moved(x, y),
-            Ev::Leave(_) if b.hold == Hold::None => b.point(&self.st, self.motion, None),
+            Ev::Leave(_) if b.hold == Hold::None => {
+                b.point(&self.st, self.motion, None);
+                self.hide_tip();
+            }
             Ev::Press(_, button, ..) => self.board_press(button, x, y),
             Ev::Release(_, button, ..) => self.board_release(button, x, y),
             _ => {}
@@ -308,7 +330,16 @@ impl App {
         let Some(b) = &mut self.board else { return };
         let (st, motion) = (&self.st, self.motion);
         match b.hold.clone() {
-            Hold::None => b.point(st, motion, Some((x, y))),
+            Hold::None => {
+                let was = b.hover;
+                b.point(st, motion, Some((x, y)));
+                if b.hover != was {
+                    self.hide_tip();
+                    if self.board_tip().is_some() {
+                        self.after(Tick::Tip, 450);
+                    }
+                }
+            }
             Hold::Press { id, place, button: Button::Left, x: px, y: py, .. } if st.cfg.widgets.drag && (x - px).hypot(y - py) > DRAG => {
                 b.feel(st, motion, id, place, None);
                 let Some(r) = b.cards.iter().find(|c| c.0 == id).map(|c| c.1.rect) else { return };
@@ -327,17 +358,31 @@ impl App {
                 self.board_moved(x, y);
             }
             Hold::Press { .. } => {}
+            Hold::Slide(s, r) => self.slide_in(&s, r, x, y),
             Hold::Move { id, dx, dy } => {
                 let ctx = b.ctx;
+                // Not over the second bar, not even on the way.
+                let top = if st.cfg.top_height() > 0.0 { b.area(st).y } else { 0.0 };
                 b.with(st, motion, id, |cx, s| {
-                    let r = rect((x - dx).clamp(0.0, (ctx.w - s.rect.w).max(0.0)), (y - dy).clamp(0.0, (ctx.h - s.rect.h).max(0.0)), s.rect.w, s.rect.h);
+                    let r = rect((x - dx).clamp(0.0, (ctx.w - s.rect.w).max(0.0)), (y - dy).clamp(top, (ctx.h - s.rect.h).max(top)), s.rect.w, s.rect.h);
                     s.move_to(cx, r)
                 });
                 b.mask(st);
             }
         }
     }
+    /// What there is to say about the thing under the pointer, the screen, and where that is.
+    pub fn board_tip(&self) -> Option<(String, isize, Rect)> {
+        let b = self.board.as_ref().filter(|b| b.hold == Hold::None)?;
+        let (id, place) = b.hover?;
+        let s = &b.cards.iter().find(|c| c.0 == id)?.1;
+        let tip = s.page.spot(place?)?.tip.clone()?;
+        // Above the whole widget, so that the pointer covers nothing of it.
+        let (r, z) = (s.rect, b.zoom);
+        Some((tip, b.m.id, rect(r.x * z, r.y * z, r.w * z, r.h * z)))
+    }
     fn board_press(&mut self, button: Button, x: f32, y: f32) {
+        self.hide_tip();
         // The menu was in the way: this click only closed it.
         if self.shown.menu.is_some() {
             return self.close_menu();
@@ -350,6 +395,14 @@ impl App {
         let Some((id, Some(place))) = b.hover else { return };
         let Some(label) = b.cards.iter().find(|c| c.0 == id).and_then(|c| c.1.page.spot(place)).map(|s| s.label.clone()) else { return };
         win::capture(Some(b.input));
+        let slider = b.cards.iter().find(|c| c.0 == id).and_then(|(_, s)| match &s.page.spot(place)?.act {
+            Act::Slide(what) if button == Button::Left => Some((what.clone(), s.page.place(place)?.offset(s.rect.x, s.rect.y))),
+            _ => None,
+        });
+        if let Some((s, r)) = slider {
+            b.hold = Hold::Slide(s.clone(), r);
+            return self.slide_in(&s, r, x, y);
+        }
         b.feel(&self.st, self.motion, id, place, Some((x, y)));
         b.hold = Hold::Press { id, place, label, button, x, y };
     }
@@ -366,13 +419,16 @@ impl App {
                 if hit != Some((id, Some(place))) || spot.label != label {
                     return;
                 }
+                // What opens from here has the scale of everything else.
+                let z = b.zoom;
+                let (r, x, y) = (rect(r.x * z, r.y * z, r.w * z, r.h * z), x * z, y * z);
                 match button {
                     Button::Left => self.act(spot.act, At { monitor, slot: Slot::Card, from: r, x, y }),
                     Button::Right => self.open_menu(What::Menu(Menu::Card(id)), monitor, x, y),
                     Button::Middle => {}
                 }
             }
-            Hold::Move { .. } if button == Button::Left => self.board_let_go(),
+            Hold::Move { .. } | Hold::Slide(..) if button == Button::Left => self.board_let_go(),
             _ => return,
         }
         if let Some(b) = self.board.as_mut().filter(|b| b.input == input) {
@@ -387,6 +443,7 @@ impl App {
         let (st, motion) = (&self.st, self.motion);
         match hold {
             Hold::None => {}
+            Hold::Slide(s, _) => self.slide_end(&s),
             Hold::Press { id, place, .. } => b.feel(st, motion, id, place, None),
             Hold::Move { id, .. } => {
                 b.with(st, motion, id, |_, s| s.glass.press(false, motion.bounce()));
