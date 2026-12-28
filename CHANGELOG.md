@@ -6,10 +6,12 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
-## 1.0.8
+## 1.0.9
 
 - The dynamic island, the pointer's hints and other low pieces of glass have a soft shadow, instead of a dark band below them.
 - The black wallpapers come first on the Wallpaper page.
+- Win + V opens the clipboard over games and other full-screen programs, too.
+- An island that is always there stays when the top bar hides, also if the bar has no background. 'Hide it when a window is maximised' still does that, if it is on.
 
 ## 1.0.7
 
@@ -188,6 +190,7 @@ Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to
 
 - Voice typing: press Win + C in any field and speak Bengali. Gemini translates it live, and the English is typed where the cursor is while you speak. Win + C again stops it. It needs a key for Gemini, which goes into the settings, Voice typing, and is kept encrypted.
 - The window for talking to an AI is gone, and Win + C with it.
+- Win + V opens the clipboard over games and other full-screen programs, too.
 - An island that is always there shows the weather and the time instead of being empty, and keeps showing what is paused.
 
 ## 0.9.21

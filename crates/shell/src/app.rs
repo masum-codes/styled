@@ -632,15 +632,17 @@ impl App {
         let mut failed = false;
         self.shown.placing = self.placing();
         // In the settings one sees what they do to it.
-        // A call is worth being seen in a game, and so is a message for as long as it lasts.
-        let vanished = self.game && self.st.call.is_none() && !self.st.isle().is_some_and(|i| i.note || i.flash || i.speech);
+        // A call is worth being seen in a game, and so is a message for as long as it lasts, and the clipboard.
+        let vanished = self.game && !self.clips_show() && self.st.call.is_none() && !self.st.isle().is_some_and(|i| i.note || i.flash || i.speech);
         if std::mem::replace(&mut self.vanished, vanished) != vanished {
             for s in &self.screens {
                 s.vanish(vanished);
             }
         }
-        // Attached, it stays when the bar goes, and has its border again.
-        let under = if self.st.cfg.docked() && !self.st.cfg.joined() { self.top_reached.contains(&self.st.main) } else { self.zoomed && self.st.cfg.island.yields };
+        // Attached or always there, it stays when the bar goes, and has its border again.
+        let c = &self.st.cfg;
+        let with_bar = c.docked() && !c.joined() && !c.island.always;
+        let under = if with_bar { self.top_reached.contains(&self.st.main) } else { self.zoomed && c.island.yields };
         self.st.isle_under = under && ![&self.shown.panel, &self.shown.under].into_iter().flatten().any(|p| matches!(p.what, What::Settings(_)));
         for s in &mut self.screens {
             failed |= s.refresh(&self.st, self.motion, &self.shown, dirty).is_err();
@@ -1933,8 +1935,10 @@ impl App {
                 Shortcut::Spot | Shortcut::Dictate => true,
                 _ => g.win_key || c != usual.get(s),
             };
-            // In a game only what goes with the Windows key stays, and speaking, for there is much to write in one.
-            let wanted = wanted && if s != Shortcut::Dictate && (matches!(s, Shortcut::Clips | Shortcut::Spot) || c != usual.get(s)) { all } else { on };
+            // In a game only what goes with the Windows key stays, and speaking and the clipboard, for there is much to write
+            // in one.
+            let writes = matches!(s, Shortcut::Dictate | Shortcut::Clips);
+            let wanted = wanted && if !writes && (s == Shortcut::Spot || c != usual.get(s)) { all } else { on };
             if !c.is_none() && wanted {
                 bound.push((c, key_of(s)));
             }
@@ -2196,11 +2200,13 @@ impl App {
                 self.called = None;
             }
         }
-        let game = self.st.cfg.games.step_aside && self.called.is_none() && !covered.is_empty() && {
+        // The clipboard has the keyboard while it is open over a game, and that still goes on.
+        let borrowed = self.game && (self.clips_show() || self.pasting.is_some());
+        let game = self.st.cfg.games.step_aside && self.called.is_none() && !covered.is_empty() && (borrowed || {
             let exe = self.st.wins.iter().find(|w| w.hwnd == front).map(|w| w.exe.to_lowercase()).unwrap_or_default();
             let known = exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe);
             wins::fullscreen(front).is_some() && known || wins::game_running()
-        };
+        });
         if game != self.game {
             self.game = game;
             if game {
@@ -2487,6 +2493,10 @@ impl App {
                     win::focus(h);
                 }
             }
+            if what == What::Clips && self.covered.contains(&monitor) {
+                // Games keep the pointer to themselves.
+                win::free_pointer();
+            }
         }
     }
     /// `what` is about to open. The settings are a window of their own: they stay next to any other panel.
@@ -2519,6 +2529,9 @@ impl App {
         self.sent_off = true;
         self.look_around();
         self.sent_off = false;
+    }
+    pub fn clips_show(&self) -> bool {
+        self.panel() == Some(&What::Clips)
     }
     /// Where the clipboard opens: beside the pointer.
     fn at_pointer(&self, monitor: isize) -> Option<Rect> {

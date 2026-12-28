@@ -357,6 +357,12 @@ pub fn nudge(h: isize) {
         let _ = PostMessageW(Some(hwnd(h)), WM_NULL, WPARAM(0), LPARAM(0));
     }
 }
+/// Nobody keeps the pointer in one place any more.
+pub fn free_pointer() {
+    unsafe {
+        let _ = ClipCursor(None);
+    }
+}
 /// Does one of our windows hold the mouse?
 pub fn captured() -> bool {
     unsafe { !GetCapture().is_invalid() }
