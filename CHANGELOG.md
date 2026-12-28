@@ -10,8 +10,8 @@ Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to
 
 - The top bar can slide out of the way when a window reaches it, or only when one fills the screen: two switches under Settings, Bar. It
   comes back when the window is gone. With both off it is always there and maximised windows end below it.
-- Top bar: the panes of the logo change places when its menu opens, like those of Start, and it gives way when pressed. Text is bolder
-  and brighter, and a second click on the logo closes its menu.
+- Top bar: the panes of the logo change places when its menu opens, like those of Start, and it gives way when pressed. A second click on
+  the logo closes its menu.
 - Top bar: the internet speed takes only as much room as its numbers need.
 
 ## 1.0.4

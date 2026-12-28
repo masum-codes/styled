@@ -27,9 +27,6 @@ fn middle(st: &State) -> f32 {
 
 pub fn draw(ui: &mut Ui) {
     let st = ui.st;
-    // It is thin, and often there is nothing behind it but the wallpaper.
-    ui.p.heavy = true;
-    ui.c.dim = ui.c.text.alpha(ui.c.text.a * 0.8);
     let a = ui.p.area().inset(8.0, 0.0);
     let room = (a.w / 2.0 - middle(st)).max(40.0);
     let mut left = rect(a.x, a.y, room, a.h);
