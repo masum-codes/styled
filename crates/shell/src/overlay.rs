@@ -182,6 +182,8 @@ pub struct Overlay {
     volume: Option<Surface>,
     /// The layouts for a window that is dragged. Clicks go through it as well.
     zones: Option<Surface>,
+    /// How far the top bar is from its place right now, as `y`.
+    pub bar_y: CompositionPropertySet,
     /// The dynamic island, and its glass.
     isle: Option<Surface>,
     /// The same glass for the dynamic island, which has a size and corners of its own.
@@ -266,6 +268,11 @@ impl Overlay {
             tip: None,
             volume: None,
             zones: None,
+            bar_y: {
+                let y = gfx.compositor.CreatePropertySet()?;
+                y.InsertScalar(h!("y"), 0.0)?;
+                y
+            },
             isle: None,
             pane: GlassStyle::new(gfx, Backdrop::Solid, scale, st.pal.shadow, 1.0)?,
             zoom: 1.0,
@@ -314,7 +321,7 @@ impl Overlay {
         for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.sub, &mut self.tip, &mut self.volume, &mut self.zones, &mut self.cargo].into_iter().flatten()) {
             s.redo(&cx, &self.style)?;
         }
-        self.pane = GlassStyle::new(&self.gfx, self.style.backdrop.clone(), self.scale * self.zoom, st.pal.shadow, 1.0)?;
+        self.pane = GlassStyle::new(&self.gfx, self.style.backdrop.clone(), self.scale * self.zoom, st.isle_shadow(), 1.0)?;
         let cx = Cx { scale: self.scale * self.zoom, ..cx };
         if let Some(s) = &mut self.isle {
             s.redo(&cx, &self.pane)?;
@@ -611,6 +618,24 @@ impl Overlay {
     pub fn mouth(&self) -> Option<Mouth> {
         self.isle.as_ref()?.glass.mouth()
     }
+    /// Something of another colour is behind the island.
+    pub fn shade_isle(&mut self, st: &State) -> Result<()> {
+        self.pane = GlassStyle::new(&self.gfx, self.style.backdrop.clone(), self.scale * self.zoom, st.isle_shadow(), 1.0)?;
+        self.isle.as_ref().map_or(Ok(()), |s| s.glass.darken(&self.pane, st.isle_shadow()))
+    }
+    /// What is on both sides of the island, just beyond its shadow: `left, top, width, height` on the desktop.
+    pub fn beside_isle(&self) -> Option<[(i32, i32, i32, i32); 2]> {
+        let k = self.scale * self.zoom;
+        let r = px(self.isle.as_ref()?.rect, k);
+        let (m, wide) = (&self.m, (24.0 * k) as i32);
+        let away = (40.0 * k) as i32;
+        let (y, h) = (m.y + r.y.max(0.0) as i32, (r.h + 20.0 * k) as i32);
+        Some([m.x + r.x as i32 - away - wide, m.x + r.right() as i32 + away].map(|x| (x.clamp(m.x, m.x + m.w - wide), y, wide, h)))
+    }
+    /// Where the island begins, in pixels of this screen.
+    pub fn isle_top(&self) -> Option<f32> {
+        self.isle.as_ref().map(|s| s.rect.y * self.scale * self.zoom)
+    }
     /// The dynamic island is on the main screen only.
     fn dynamic(&mut self, st: &State, motion: Motion, placing: bool, dirty: u32) -> Result<()> {
         let shows = self.m.id == st.main && st.isle().is_some();
@@ -631,7 +656,7 @@ impl Overlay {
         let z = st.cfg.island.size;
         if z != self.zoom {
             self.zoom = z;
-            self.pane = GlassStyle::new(&self.gfx, self.style.backdrop.clone(), self.scale * z, st.pal.shadow, 1.0)?;
+            self.pane = GlassStyle::new(&self.gfx, self.style.backdrop.clone(), self.scale * z, st.isle_shadow(), 1.0)?;
             if let Some(s) = self.isle.take() {
                 self.panels.Children()?.Remove(&s.glass.root)?;
             }
@@ -675,7 +700,10 @@ impl Overlay {
             let k = self.scale;
             let edge = ((st.cfg.top.begins() + st.cfg.top.height) * k).round();
             let of = |w: f32, h: f32| (w * k, h * k);
-            s.glass.notch(joined.then(|| Notch { edge, tall: (BULGE * k).round(), flare: of(12.0, BULGE / 2.0), least: of(12.0, BULGE / 2.0), room: 6.0 * k, tint: st.pal.tint.1, line: st.pal.edge().0[3].1 }))?;
+            s.glass.notch(joined.then(|| {
+                let n = Notch { edge, tall: (BULGE * k).round(), flare: of(12.0, BULGE / 2.0), least: of(12.0, BULGE / 2.0), room: 6.0 * k, tint: st.pal.tint.1, line: st.pal.edge().0[3].1 };
+                (n, &self.bar_y)
+            }))?;
         }
         Ok(())
     }
@@ -1104,6 +1132,27 @@ impl Overlay {
         }
         self.tucks.push((h, (!back).then(|| Instant::now() + time)));
         Some(time)
+    }
+    /// It is about to go there: until its program has put it away, its picture lies over it.
+    pub fn lay_over(&mut self, motion: Motion, id: &str, h: isize, place: Rect) -> bool {
+        if motion.tuck().is_zero() || self.kept_off || place.w < 40.0 || place.h < 40.0 || self.icon_of(id).is_none() {
+            return false;
+        }
+        let win = place.offset(-self.m.x as f32, -self.m.y as f32);
+        let round = self.window_round(win);
+        if self.side == Side::Gone && self.isle.is_none() {
+            self.wake();
+        } else {
+            self.raise();
+        }
+        self.tucks.retain(|r| r.0 != h);
+        let ok = self.thumbs.hold(h, win, round);
+        if ok {
+            self.tucks.push((h, None));
+        } else {
+            self.rest();
+        }
+        ok
     }
     /// Stills are laid under what we show here, not over it.
     fn tell_layer(&self) {

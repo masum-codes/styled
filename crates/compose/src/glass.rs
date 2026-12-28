@@ -115,7 +115,7 @@ pub struct Glass {
     mouth: Cell<Option<(f32, f32)>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
-    notch: RefCell<Option<(Notch, ContainerVisual)>>,
+    notch: RefCell<Option<(Notch, CompositionPropertySet, ContainerVisual)>>,
     /// The backdrop is what is behind right now.
     live: Cell<bool>,
     /// How much of its colour that gets.
@@ -145,16 +145,17 @@ pub struct Notch {
 #[derive(Clone, PartialEq)]
 pub struct Mouth {
     of: CompositionPropertySet,
+    by: CompositionPropertySet,
     n: Notch,
 }
 impl Notch {
     /// The part below the border, counted from there. Its upper corners are far above, where it is cut off.
     /// `inset`: that much smaller, `up`: counted from further below.
-    fn body(&self, c: &Compositor, of: &CompositionPropertySet, inset: f32, up: f32) -> Result<CompositionRoundedRectangleGeometry> {
+    fn body(&self, c: &Compositor, (of, by): (&CompositionPropertySet, &CompositionPropertySet), inset: f32, up: f32) -> Result<CompositionRoundedRectangleGeometry> {
         const OVER: f32 = 200.0;
         let g = c.CreateRoundedRectangleGeometry()?;
-        let high = format!("Max(g.py + g.h * (1 - g.ay) - {:?}, {:?})", self.edge, self.tall);
-        let text = |s: String| formula(c, of, &s);
+        let high = format!("Max(g.py + g.h * (1 - g.ay) - {:?} - b.y, {:?})", self.edge, self.tall);
+        let text = |s: String| formula(c, (of, by), &s);
         g.StartAnimation(h!("Offset"), &text(format!("Vector2(g.px - g.w * g.ax - {:?}, {:?})", self.room - inset, -OVER - up))?)?;
         g.StartAnimation(h!("Size"), &text(format!("Vector2(g.w + {:?}, {high} + {:?})", 2.0 * (self.room - inset), OVER - inset))?)?;
         g.StartAnimation(h!("CornerRadius"), &text(format!("Vector2(Max(g.r, {:?}), Min(Max(g.r, {:?}), {high} - {:?}))", self.least.0, self.least.1, self.flare.1))?)?;
@@ -169,10 +170,11 @@ impl Notch {
         }
     }
 }
-/// A formula in which `g` is the shape of a glass.
-fn formula(c: &Compositor, of: &CompositionPropertySet, s: &str) -> Result<ExpressionAnimation> {
+/// A formula in which `g` is the shape of a glass, and `b.y` how far the bar is from its place.
+fn formula(c: &Compositor, (of, by): (&CompositionPropertySet, &CompositionPropertySet), s: &str) -> Result<ExpressionAnimation> {
     let x = c.CreateExpressionAnimationWithExpression(&HSTRING::from(s))?;
     x.SetReferenceParameter(h!("g"), of)?;
+    x.SetReferenceParameter(h!("b"), by)?;
     Ok(x)
 }
 /// A shape for the compositor.
@@ -311,6 +313,11 @@ impl Glass {
         Ok(x)
     }
 
+    /// Only another shadow.
+    pub fn darken(&self, s: &GlassStyle, colour: Color) -> Result<()> {
+        self.shade.set((s.shadow_reach, colour));
+        self.shadow.SetBrush(&s.shadow)
+    }
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
         // They are made of what changes here. Whoever wants them asks again.
@@ -388,22 +395,24 @@ impl Glass {
     }
 
     /// It follows the shape like the glass does, so it grows along.
-    pub fn notch(&self, n: Option<Notch>) -> Result<()> {
-        if self.notch.borrow().as_ref().map(|x| x.0) == n {
+    /// `by`: how far the bar is from its place, as `y`. It hangs on that border, wherever it is.
+    pub fn notch(&self, n: Option<(Notch, &CompositionPropertySet)>) -> Result<()> {
+        if self.notch.borrow().as_ref().map(|x| (x.0, &x.1)) == n {
             return Ok(());
         }
         let kids = self.root.Children()?;
-        if let Some((_, v)) = self.notch.take() {
+        if let Some((_, _, v)) = self.notch.take() {
             kids.Remove(&v)?;
         }
-        let Some(n) = n else { return Ok(()) };
+        let Some((n, by)) = n else { return Ok(()) };
         let c = &self.gfx.compositor;
         let all = self.rim.Size()?;
+        let follow = |v: &Visual, up: f32, sign: f32| -> Result<()> { v.StartAnimation(h!("Offset"), &formula(c, (&self.props, by), &format!("Vector3(0, {up:?} + {sign:?} * b.y, 0)"))?) };
         // Everything in here counts from the border, and what is above that is cut off.
         let below = |from: f32| -> Result<ContainerVisual> {
             let v = c.CreateContainerVisual()?;
-            v.SetOffset(Vector3 { X: 0.0, Y: n.edge + from, Z: 0.0 })?;
-            v.SetSize(Vector2 { X: all.X, Y: (all.Y - n.edge - from).max(1.0) })?;
+            follow(&v.cast()?, n.edge + from, 1.0)?;
+            v.SetSize(all)?;
             v.SetClip(&c.CreateInsetClip()?)?;
             Ok(v)
         };
@@ -417,7 +426,7 @@ impl Glass {
             for brush in back.into_iter().chain([c.CreateColorBrushWithColor(ui_color(n.tint))?.cast()?]) {
                 let s = c.CreateSpriteVisual()?;
                 s.SetBrush(&brush)?;
-                s.SetOffset(Vector3 { X: 0.0, Y: -n.edge, Z: 0.0 })?;
+                follow(&s.cast()?, -n.edge, -1.0)?;
                 s.SetSize(all)?;
                 v.Children()?.InsertAtTop(&s)?;
             }
@@ -431,18 +440,18 @@ impl Glass {
         };
         let out = c.CreateContainerVisual()?;
         let inner = below(0.0)?;
-        inner.Children()?.InsertAtTop(&glass(&c.CreateGeometricClipWithGeometry(&n.body(c, &self.props, 0.0, 0.0)?)?)?)?;
+        inner.Children()?.InsertAtTop(&glass(&c.CreateGeometricClipWithGeometry(&n.body(c, (&self.props, by), 0.0, 0.0)?)?)?)?;
         out.Children()?.InsertAtTop(&inner)?;
         // Its line begins where the curves end.
         let sides = c.CreateShapeVisual()?;
-        sides.SetOffset(Vector3 { X: 0.0, Y: n.edge + n.flare.1, Z: 0.0 })?;
-        sides.SetSize(Vector2 { X: all.X, Y: (all.Y - n.edge - n.flare.1).max(1.0) })?;
-        sides.Shapes()?.Append(&shape(&n.body(c, &self.props, 0.5, n.flare.1)?.cast()?)?)?;
+        follow(&sides.cast()?, n.edge + n.flare.1, 1.0)?;
+        sides.SetSize(all)?;
+        sides.Shapes()?.Append(&shape(&n.body(c, (&self.props, by), 0.5, n.flare.1)?.cast()?)?)?;
         out.Children()?.InsertAtTop(&sides)?;
         // That of the bar is one pixel wide and lies just above its border.
         const ROOM: f32 = 2.0;
         let lines = c.CreateShapeVisual()?;
-        lines.SetOffset(Vector3 { X: 0.0, Y: n.edge - ROOM, Z: 0.0 })?;
+        follow(&lines.cast()?, n.edge - ROOM, 1.0)?;
         lines.SetSize(Vector2 { X: all.X, Y: n.flare.1 + ROOM })?;
         for left in [true, false] {
             let hole = c.CreateGeometricClipWithGeometry(&c.CreatePathGeometryWithPath(&curve(&self.gfx, n.flare, left, false)?)?)?;
@@ -454,12 +463,12 @@ impl Glass {
         }
         out.Children()?.InsertAtTop(&lines)?;
         kids.InsertAtBottom(&out)?;
-        self.notch.replace(Some((n, out)));
+        self.notch.replace(Some((n, by.clone(), out)));
         Ok(())
     }
     /// For the bar it comes out of.
     pub fn mouth(&self) -> Option<Mouth> {
-        self.notch.borrow().as_ref().map(|(n, _)| Mouth { of: self.props.clone(), n: *n })
+        self.notch.borrow().as_ref().map(|(n, by, _)| Mouth { of: self.props.clone(), by: by.clone(), n: *n })
     }
     /// The bar with the notch, as one shape in one colour.
     fn form(&self, m: &Mouth, colour: Color) -> Result<CompositionVisualSurface> {
@@ -484,10 +493,10 @@ impl Glass {
         let below = c.CreateShapeVisual()?;
         below.SetOffset(Vector3 { X: 0.0, Y: m.n.edge, Z: 0.0 })?;
         below.SetSize(Vector2 { X: all.X, Y: (all.Y - m.n.edge).max(1.0) })?;
-        filled(&below, &m.n.body(c, &m.of, 0.0, 0.0)?.cast()?)?;
+        filled(&below, &m.n.body(c, (&m.of, &m.by), 0.0, 0.0)?.cast()?)?;
         for left in [true, false] {
             let s = filled(&below, &c.CreatePathGeometryWithPath(&curve(&self.gfx, m.n.flare, left, false)?)?.cast()?)?;
-            s.StartAnimation(h!("Offset"), &formula(c, &m.of, &format!("Vector2({}, 0)", m.n.beside(left, 0.0)))?)?;
+            s.StartAnimation(h!("Offset"), &formula(c, (&m.of, &m.by), &format!("Vector2({}, 0)", m.n.beside(left, 0.0)))?)?;
         }
         form.Children()?.InsertAtTop(&bar)?;
         form.Children()?.InsertAtTop(&below)?;
@@ -519,7 +528,7 @@ impl Glass {
             let v = c.CreateSpriteVisual()?;
             v.SetBrush(&brush)?;
             v.SetOpacity((strong * colour.a).min(1.0))?;
-            v.StartAnimation(h!("Size"), &formula(c, &m.of, &format!("Vector2({:?}, Min(Max(g.py + g.h * (1 - g.ay), {lower:?}) + {:?}, {:?}))", all.X, reach * 2.0, all.Y))?)?;
+            v.StartAnimation(h!("Size"), &formula(c, (&m.of, &m.by), &format!("Vector2({:?}, Min(Max(g.py + g.h * (1 - g.ay) - b.y, {lower:?}) + {:?}, {:?}))", all.X, reach * 2.0, all.Y))?)?;
             out.push(v);
         }
         Ok(out)
@@ -538,8 +547,14 @@ impl Glass {
         let v = c.CreateSpriteVisual()?;
         v.SetBrush(&brush)?;
         // Not the whole screen, for that is a lot to blur. With some room, so that its own end is not seen.
-        v.StartAnimation(h!("Size"), &formula(c, &m.of, &format!("Vector2({:?}, Min(Max(g.py + g.h * (1 - g.ay), {lower:?}) + 90, {:?}))", all.X, all.Y))?)?;
+        v.StartAnimation(h!("Size"), &formula(c, (&m.of, &m.by), &format!("Vector2({:?}, Min(Max(g.py + g.h * (1 - g.ay) - b.y, {lower:?}) + 90, {:?}))", all.X, all.Y))?)?;
         Ok(v)
+    }
+    /// Let `y` be how far this one is from its place, at every moment.
+    pub fn tell(&self, y: &CompositionPropertySet) -> Result<()> {
+        let x = self.gfx.compositor.CreateExpressionAnimationWithExpression(h!("v.Offset.Y"))?;
+        x.SetReferenceParameter(h!("v"), &self.root)?;
+        y.StartAnimation(h!("y"), &x)
     }
     /// Leave the lower border open there: `lower` is where it is.
     pub fn open(&self, m: Option<&Mouth>, lower: f32) -> Result<()> {
@@ -558,8 +573,8 @@ impl Glass {
         let Some(m) = m else { return Ok(()) };
         let c = &self.gfx.compositor;
         let all = self.rim.Size()?;
-        let from = || formula(c, &m.of, &m.n.beside(true, 0.0));
-        let to = || formula(c, &m.of, &m.n.beside(false, -m.n.flare.0));
+        let from = || formula(c, (&m.of, &m.by), &m.n.beside(true, 0.0));
+        let to = || formula(c, (&m.of, &m.by), &m.n.beside(false, -m.n.flare.0));
         let line = self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?;
         let again = || -> Result<ShapeVisual> {
             let v = c.CreateShapeVisual()?;

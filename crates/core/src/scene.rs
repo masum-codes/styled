@@ -12,6 +12,8 @@ pub enum Kind {
     /// A pane of glass with its shadow.
     Pane,
     Ring,
+    /// Solid, with a sharp edge.
+    Disc,
     /// Everything below a wavy line, as wide as the screen.
     Hill,
 }
@@ -52,7 +54,7 @@ const fn hill(y: f32, colour: u32, alpha: f32, sway: f32, turns: u8, phase: f32)
     Part { kind: Kind::Hill, at: (0.5, y), size: (0.0, 0.9), colour, alpha, sway: (sway, 0.012), turns: (turns, 2), phase, breathe: 0.0 }
 }
 
-pub static ALL: [Scene; 15] = [
+pub static ALL: [Scene; 21] = [
     // The uneven panes of our icon.
     Scene {
         name: "panes",
@@ -201,6 +203,71 @@ pub static ALL: [Scene; 15] = [
             ring((0.78, 0.30), 0.44, 0xcfe8ff, 0.30, 0.020, 0.7),
         ],
     },
+    // Black ones, for a screen that is dark all over.
+    Scene {
+        name: "obsidian",
+        ground: (0x000000, 0x08080b),
+        parts: &[
+            glow((0.66, 0.40), (1.3, 1.1), 0x55607a, 0.34, (0.14, 0.10), (1, 2), 0.0),
+            glow((0.22, 0.88), (1.2, 0.8), 0x3c4258, 0.26, (0.18, 0.08), (2, 1), 0.5),
+            pane((0.560, 0.380), (0.34, 0.34), 0xdfe6f5, 0.10, 0.0),
+            pane((0.745, 0.340), (0.28, 0.26), 0xdfe6f5, 0.08, 0.3),
+            pane((0.605, 0.690), (0.50, 0.22), 0xdfe6f5, 0.09, 0.6),
+            pane((0.795, 0.635), (0.14, 0.28), 0xdfe6f5, 0.07, 0.85),
+        ],
+    },
+    // The sun behind a black moon.
+    Scene {
+        name: "eclipse",
+        ground: (0x000000, 0x050507),
+        parts: &[
+            glow((0.50, 0.46), (1.25, 1.25), 0xff9a4a, 0.42, (0.0, 0.0), (1, 1), 0.0),
+            glow((0.50, 0.46), (0.86, 0.86), 0xffe2bd, 0.75, (0.0, 0.0), (1, 1), 0.3),
+            Part { kind: Kind::Disc, at: (0.50, 0.46), size: (0.50, 0.50), colour: 0x020203, alpha: 1.0, sway: (0.006, 0.004), turns: (1, 1), phase: 0.0, breathe: 0.0 },
+        ],
+    },
+    Scene {
+        name: "onyx",
+        ground: (0x000000, 0x101014),
+        parts: &[
+            glow((0.30, 0.42), (1.5, 0.9), 0x8b93a8, 0.30, (0.10, 0.05), (1, 1), 0.2),
+            hill(0.92, 0x24262d, 0.80, 0.07, 1, 0.35),
+            hill(1.02, 0x17181d, 0.92, 0.09, 1, 0.70),
+            hill(1.12, 0x0d0e11, 0.97, 0.11, 2, 0.10),
+            hill(1.22, 0x040405, 1.00, 0.13, 2, 0.50),
+        ],
+    },
+    Scene {
+        name: "abyss",
+        ground: (0x000000, 0x010812),
+        parts: &[
+            glow((0.50, 1.02), (2.2, 1.0), 0x0e5cff, 0.46, (0.12, 0.06), (1, 2), 0.1),
+            glow((0.76, 0.88), (1.1, 0.7), 0x12c8e0, 0.32, (0.20, 0.06), (2, 1), 0.6),
+            hill(1.04, 0x041a3a, 0.70, 0.12, 1, 0.25),
+            hill(1.14, 0x020d20, 0.88, 0.14, 2, 0.60),
+            hill(1.23, 0x01040b, 1.00, 0.12, 1, 0.90),
+        ],
+    },
+    Scene {
+        name: "neon",
+        ground: (0x000000, 0x060209),
+        parts: &[
+            glow((0.36, 0.52), (0.95, 0.95), 0xff2d9b, 0.36, (0.08, 0.06), (1, 2), 0.0),
+            glow((0.64, 0.48), (0.95, 0.95), 0x2d7bff, 0.38, (0.08, 0.06), (2, 1), 0.5),
+            ring((0.41, 0.50), 0.62, 0xff7cc4, 0.55, 0.016, 0.1),
+            ring((0.59, 0.50), 0.62, 0x7cb2ff, 0.55, 0.016, 0.6),
+        ],
+    },
+    Scene {
+        name: "smoke",
+        ground: (0x000000, 0x040405),
+        parts: &[
+            glow((0.24, 0.62), (1.7, 0.60), 0x7d8494, 0.30, (0.30, 0.08), (1, 2), 0.1),
+            glow((0.58, 0.44), (1.9, 0.52), 0x646b7a, 0.32, (0.26, 0.10), (2, 1), 0.4),
+            glow((0.86, 0.60), (1.5, 0.66), 0x8a8f9c, 0.24, (0.30, 0.08), (1, 1), 0.7),
+            glow((0.48, 0.78), (1.4, 0.40), 0x4d5260, 0.30, (0.34, 0.06), (2, 3), 0.9),
+        ],
+    },
     // And for the light look.
     Scene {
         name: "frost",
@@ -261,7 +328,7 @@ impl Part {
         let (pw, ph) = self.extent(w, h);
         let turn = |n: u8| TAU * (n as f32 * t + self.phase);
         // Panes and rings keep their distance to each other on wide and on narrow screens.
-        let at = if matches!(self.kind, Kind::Pane | Kind::Ring) { w / 2.0 + (self.at.0 - 0.5) * h * 16.0 / 9.0 } else { self.at.0 * w };
+        let at = if matches!(self.kind, Kind::Pane | Kind::Ring | Kind::Disc) { w / 2.0 + (self.at.0 - 0.5) * h * 16.0 / 9.0 } else { self.at.0 * w };
         let x = at - pw / 2.0 + self.sway.0 * h * turn(self.turns.0).sin();
         let y = self.at.1 * h - ph / 2.0 + self.sway.1 * h * turn(self.turns.1).cos();
         (x, y, 1.0 - self.breathe * (0.5 + 0.5 * turn(1).sin()))
@@ -299,6 +366,7 @@ impl Part {
                 let light = 0.55 - 0.45 * (dx + dy) / 1.4;
                 of(c, self.alpha * cover * light * (0.35 + 0.65 * at.clamp(0.0, 1.0).powi(2)))
             }
+            Kind::Disc => of(c, self.alpha * ((1.0 - (2.0 * u - 1.0).hypot(2.0 * v - 1.0)) * pw / 2.0).clamp(0.0, 1.0)),
             Kind::Hill => {
                 let line = 0.20 + 0.11 * (TAU * (u * 1.1 + self.phase)).sin() + 0.05 * (TAU * (u * 2.3 + self.phase * 2.0)).sin();
                 let below = (v - line) * ph;

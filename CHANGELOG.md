@@ -14,10 +14,12 @@ Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to
 - The frame you draw around icons of the desktop is the same blue box as in our file explorer, with either button. Windows may show only a line of dots.
 - With a top bar that hides when a window reaches it, windows from the layouts begin at the top of the screen, without a gap.
 - When you put a window in a part of a layout, the other parts are empty: what was open there is minimised, so that you choose what goes in. Windows you have put beside it stay as long as you see them; on a part that is taken a new split begins. Can be turned off in Settings, Window layouts.
-- **Attach the dynamic island** (Settings, top bar): the glass and the border of the top bar curve around it, like the notch of a MacBook, and it has no border of its own. When the bar hides or has no background, the island is as always.
+- **Attach the dynamic island** (Settings, top bar): the glass and the border of the top bar curve around it, like the notch of a MacBook, and it has no border of its own. When the bar hides or has no background, the island is as always; when it comes back, the two become one as soon as its border touches the island.
 - GitHub: the days of this week that are still to come have their boxes too, so today no longer hangs beside the grid.
+- The shadow of the island suits what is right behind it: over a white window it is a light one, even if the wallpaper is black.
+- Windows of slow apps no longer stand there twice while they are minimised from the bar: the picture sets off when the window is gone.
 - Shadows suit the wallpaper: on a light one they are softer and a dark shade of its own colour, instead of black.
-- **Wallpapers of Styled** (Settings, Wallpaper): fifteen of our own, dark and light, animated or still, in the style of the rest. Animated ones lie behind the icons of the desktop, and rest while a window fills the screen and in battery saver. The picture you had before can be restored. Still ones are seen with Wallpaper Engine running, too, and the lock screen can have the same picture.
+- **Wallpapers of Styled** (Settings, Wallpaper): twenty-one of our own: colourful, black and light, animated or still, in the style of the rest. Animated ones lie behind the icons of the desktop, and rest while a window fills the screen and in battery saver. The picture you had before can be restored. Still ones are seen with Wallpaper Engine running, too, and the lock screen can have the same picture.
 
 ## 1.0.6
 

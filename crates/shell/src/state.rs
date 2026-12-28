@@ -757,6 +757,10 @@ pub struct State {
     pub wallpaper: Option<Rc<Bitmap>>,
     /// Its colour on average, once it is known.
     pub ground: Option<Color>,
+    /// The colour of what is right behind the dynamic island, while that is not the wallpaper.
+    pub beneath: Option<Color>,
+    /// The shadow as it is before anything is known of what it falls on.
+    pub plain_shadow: Color,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
@@ -897,6 +901,8 @@ impl State {
             update: Update::default(),
             wallpaper: None,
             ground: None,
+            beneath: None,
+            plain_shadow: Color::BLACK.alpha(0.0),
             wallpapers: vec![],
             recent: vec![],
             timer: None,
@@ -1042,6 +1048,13 @@ impl State {
         self.volume_until.is_some_and(|t| t > Instant::now())
     }
     /// The island is one piece with the top bar.
+    /// That of the dynamic island, which can lie over a window while the bars lie on the wallpaper.
+    pub fn isle_shadow(&self) -> Color {
+        let Some(b) = self.beneath else { return self.pal.shadow };
+        let mut p = self.pal;
+        p.shadow = self.plain_shadow;
+        p.over(b).shadow
+    }
     pub fn attached(&self) -> bool {
         self.cfg.joined() && self.top_here
     }

@@ -112,6 +112,33 @@ impl Drop for Still {
         }
     }
 }
+/// The colour on average of parts of the screen: `left, top, width, height`. Nothing of them is kept.
+pub fn mean(parts: &[(i32, i32, i32, i32)]) -> Option<[f32; 3]> {
+    const N: i32 = 4;
+    unsafe {
+        let screen = GetDC(None);
+        let dc = CreateCompatibleDC(Some(screen));
+        let pic = CreateCompatibleBitmap(screen, N, N);
+        let old = SelectObject(dc, pic.into());
+        SetStretchBltMode(dc, HALFTONE);
+        let (mut sum, mut n) = ([0.0f32; 3], 0.0);
+        for (x, y, w, h) in parts {
+            if !StretchBlt(dc, 0, 0, N, N, Some(screen), *x, *y, *w, *h, SRCCOPY).as_bool() {
+                continue;
+            }
+            for i in 0..N * N {
+                let c = GetPixel(dc, i % N, i / N).0;
+                (0..3).for_each(|k| sum[k] += (c >> (8 * k) & 255) as f32 / 255.0);
+                n += 1.0;
+            }
+        }
+        SelectObject(dc, old);
+        let _ = DeleteObject(pic.into());
+        let _ = DeleteDC(dc);
+        ReleaseDC(None, screen);
+        (n > 0.0).then(|| sum.map(|v| v / n))
+    }
+}
 fn solid(opacity: u8) -> BLENDFUNCTION {
     BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: opacity, ..Default::default() }
 }

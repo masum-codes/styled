@@ -109,6 +109,8 @@ pub enum Msg {
     WallGone,
     /// Ours is painted, so its colours can be looked at.
     WallThere,
+    /// The colour of what is behind the dynamic island.
+    Beneath(Color),
     /// Windows did not take the picture for the lock screen.
     LockStays,
     ChosenIcon(String, String),

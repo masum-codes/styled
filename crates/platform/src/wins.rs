@@ -411,6 +411,11 @@ pub fn close(h: isize) {
         let _ = PostMessageW(Some(hwnd(h)), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0));
     }
 }
+/// Nothing of it is left on the screen. A slow program may be told to put its window away long before it does.
+pub fn gone(h: isize) -> bool {
+    let mut r = RECT::default();
+    unsafe { !IsWindowVisible(hwnd(h)).as_bool() || IsIconic(hwnd(h)).as_bool() && GetWindowRect(hwnd(h), &mut r).is_ok() && r.left <= -30000 }
+}
 pub fn away(h: isize) -> bool {
     unsafe { IsIconic(hwnd(h)).as_bool() }
 }

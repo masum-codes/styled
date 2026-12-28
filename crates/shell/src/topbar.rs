@@ -10,11 +10,11 @@ use crate::win::{self, Button, Ev};
 use styled_compose::parts::Lens;
 use styled_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer};
 use styled_core::{rect, Rect};
-use styled_motion::Motion;
+use styled_motion::{Animated, Motion};
 use styled_platform::taskbar::Strip;
 use styled_platform::util::Monitor;
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
@@ -45,6 +45,10 @@ pub struct TopBar {
     /// Out of sight above the edge, and when its window can go too.
     away: bool,
     gone_at: Option<Instant>,
+    /// How far it is from its place.
+    slide: Animated,
+    /// Who was told to keep that in mind.
+    told: Option<CompositionPropertySet>,
 }
 
 impl TopBar {
@@ -77,6 +81,8 @@ impl TopBar {
                 seen: true,
                 away: false,
                 gone_at: None,
+                slide: Animated::new(0.0),
+                told: None,
                 m: m.clone(),
             })
         };
@@ -135,12 +141,17 @@ impl TopBar {
                 self.root.Children()?.InsertAtTop(&s.glass.root)?;
                 s.glass.pop_in((r.cx() * k, 0.0), motion.popover())?;
                 self.bar = Some(s);
+                self.told = None;
             }
         }
         if let Some(s) = &mut self.bar {
             s.page.turn(&cx, menu)?;
             s.glass.bare(!st.cfg.top.background)?;
-            s.glass.lift(up(self.away, r, k), None)?;
+            let to = up(self.away, r, k);
+            s.glass.lift(to, None)?;
+            if self.slide.target() != to {
+                self.slide.set(to);
+            }
         }
         let p = px(r, k);
         let v = vec![(p.x as i32, p.y as i32, p.right() as i32, p.bottom() as i32, (views::radius(st, &What::TopBar, r.h) * k) as i32)];
@@ -175,6 +186,7 @@ impl TopBar {
         if let Some(s) = &self.bar {
             let _ = s.glass.lift(to, spring);
         }
+        self.slide.go(Instant::now(), to, spring);
         self.gone_at = None;
         if on && away && spring.is_some() {
             self.gone_at = Some(Instant::now() + motion.popover() * 2);
@@ -256,11 +268,22 @@ impl App {
         let menu = self.shown.menu.as_ref().filter(|p| p.what == What::Menu(Menu::Mark)).map(|p| p.monitor);
         self.tops.iter_mut().all(|t| t.refresh(&self.st, self.motion, menu == Some(t.m.id), dirty).is_ok())
     }
+    /// How long until the border of the bar gets to the upper edge of the island, on its way in or out.
+    pub fn touch(&self) -> Duration {
+        let of = |s: &&Overlay| s.m.id == self.st.main;
+        let (Some(t), Some(top)) = (self.tops.iter().find(|t| t.m.id == self.st.main), self.screens.iter().find(of).and_then(|s| s.isle_top())) else { return Duration::ZERO };
+        t.slide.until(Instant::now(), top - px(t.place(&self.st), t.scale()).bottom())
+    }
     /// Its border has a gap where it goes around the island.
-    pub fn open_top(&self) {
+    pub fn open_top(&mut self) {
         let isle = self.screens.iter().find_map(|s| s.mouth().map(|m| (s.m.id, m)));
-        for t in &self.tops {
+        for t in &mut self.tops {
             let Some(s) = &t.bar else { continue };
+            if let Some(o) = self.screens.iter().find(|o| o.m.id == t.m.id && t.told.as_ref() != Some(&o.bar_y)) {
+                if s.glass.tell(&o.bar_y).is_ok() {
+                    t.told = Some(o.bar_y.clone());
+                }
+            }
             let m = isle.as_ref().filter(|i| i.0 == t.m.id).map(|i| &i.1);
             let _ = s.glass.open(m, px(t.place(&self.st), t.scale()).bottom());
         }

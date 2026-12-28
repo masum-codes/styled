@@ -99,6 +99,12 @@ impl Animated {
     pub fn settled(&self, now: Instant) -> bool {
         self.instant || now.saturating_duration_since(self.start).as_secs_f32() > self.spring.settle(0.0005)
     }
+    /// How long until it gets past `value` on its way to the target. Nothing if it is there already or never gets there.
+    pub fn until(&self, now: Instant, value: f32) -> Duration {
+        let up = self.target >= value;
+        let past = |ms: u64| if up { self.value(now + Duration::from_millis(ms)) >= value } else { self.value(now + Duration::from_millis(ms)) <= value };
+        Duration::from_millis((0..2000).find(|ms| past(*ms)).unwrap_or(0))
+    }
     pub fn set(&mut self, value: f32) {
         *self = Self { target: value, from: value, velocity: 0.0, instant: true, ..*self };
     }
@@ -260,6 +266,22 @@ impl Motion {
 mod tests {
     use super::*;
 
+    #[test]
+    fn tells_when_it_gets_there() {
+        let now = Instant::now();
+        let mut a = Animated::new(-60.0);
+        assert_eq!(a.until(now, -60.0), Duration::ZERO);
+        a.go(now, 0.0, Some(Spring::new(15.0, 1.0)));
+        let t = a.until(now, -20.0);
+        assert!(t > Duration::from_millis(50) && (a.value(now + t) + 20.0).abs() < 1.0, "{t:?}");
+        // Turned round on its way, it is back there soon.
+        let back = now + t + Duration::from_millis(30);
+        a.go(back, -60.0, Some(Spring::new(19.0, 1.0)));
+        let t = a.until(back, -20.0);
+        assert!(t > Duration::ZERO && (a.value(back + t) + 20.0).abs() < 1.0, "{t:?}");
+        a.set(0.0);
+        assert_eq!(a.until(now, -20.0), Duration::ZERO, "at once");
+    }
     #[test]
     fn arrives_and_overshoots_as_configured() {
         let s = Spring::new(15.0, 0.7);

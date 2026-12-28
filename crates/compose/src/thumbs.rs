@@ -200,8 +200,19 @@ impl Thumbs {
     /// The window at `win` gets as small as a card and glides into `icon` in one piece, or the other way
     /// round with `back`. It stays as it ends until `land`. `false` if there is no picture of it.
     pub fn tuck(&mut self, src: isize, win: Rect, icon: Rect, back: bool, radius: f32, time: Duration) -> bool {
-        self.land(src);
+        // One that lies there already stays until this one can be seen.
+        let was = self.taken(src);
         let made = self.glide(src, win, icon, back, radius, time.as_secs_f32());
+        self.drop_flights(was);
+        made.inspect_err(|_| self.land(src)).is_ok()
+    }
+    /// A picture of the window lies over it and does not move, until `tuck` or `land`.
+    pub fn hold(&mut self, src: isize, win: Rect, radius: f32) -> bool {
+        self.land(src);
+        let made = self.fly(src, 0.05, |w, h| {
+            let at = rect(win.x, win.y, w, h);
+            Way { place: Box::new(move |_| at), round: Box::new(move |_| radius), opacity: Box::new(|_| 1.0) }
+        });
         made.inspect_err(|_| self.land(src)).is_ok()
     }
     /// The window that was at `from` gets to `to`, where it is by now. It stays there until `land`.
@@ -309,8 +320,21 @@ impl Thumbs {
     }
     /// The way of this window is over.
     pub fn land(&mut self, src: isize) {
-        while let Some(i) = self.flights.iter().position(|f| f.source == src) {
-            let f = self.flights.remove(i);
+        let all = self.taken(src);
+        self.drop_flights(all);
+        if self.flights.is_empty() {
+            unsafe {
+                let _ = ShowWindow(self.under, SW_HIDE);
+            }
+        }
+    }
+    fn taken(&mut self, src: isize) -> Vec<Flight> {
+        let (of, others) = std::mem::take(&mut self.flights).into_iter().partition(|f| f.source == src);
+        self.flights = others;
+        of
+    }
+    fn drop_flights(&self, all: Vec<Flight>) {
+        for f in all {
             unsafe {
                 let _ = DwmUnregisterThumbnail(f.id);
                 if let Some(t) = &self.way {
@@ -319,11 +343,6 @@ impl Thumbs {
                     }
                     let _ = t.dev.Commit();
                 }
-            }
-        }
-        if self.flights.is_empty() {
-            unsafe {
-                let _ = ShowWindow(self.under, SW_HIDE);
             }
         }
     }

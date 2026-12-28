@@ -83,6 +83,9 @@ pub enum Tick {
     Opening,
     /// Windows come back out of their icons.
     Back,
+    Leaving,
+    Join,
+    Beneath,
     /// Icons of what is being started dive again.
     Dive,
     Switcher,
@@ -328,6 +331,10 @@ pub struct App {
     covers: Vec<Cover>,
     /// Windows on their way out of their icons: on which screen, when the window itself has to follow, and since when it is there.
     returns: Vec<Return>,
+    /// Windows that were told to go, under their picture, and since when.
+    leaving: Vec<(isize, Instant)>,
+    /// The top bar is on its way: whether the island will be one with it.
+    join: Option<bool>,
     /// Stills that lie over a window until its picture has grown to its size.
     grown: Vec<(isize, Instant)>,
     /// Windows whose effects of Windows are off, because they have ours.
@@ -472,6 +479,8 @@ impl App {
             coming: None,
             covers: vec![],
             returns: vec![],
+            leaving: vec![],
+            join: None,
             grown: vec![],
             stilled: Default::default(),
             places: store::load(&file("places.json")),
@@ -851,6 +860,18 @@ impl App {
             }
             Tick::Opening => self.opening(),
             Tick::Back => self.returning(),
+            Tick::Leaving => self.leaves(),
+            Tick::Join => self.joins(),
+            Tick::Beneath => {
+                if let Some(at) = self.screens.iter().find(|s| s.m.id == self.st.main).and_then(|s| s.beside_isle()).filter(|_| self.over_window()) {
+                    let link = self.link().clone();
+                    util::thread("behind the island", move || {
+                        if let Some([r, g, b]) = os::still::mean(&at) {
+                            link.send(Msg::Beneath(Color { r, g, b, a: 1.0 }));
+                        }
+                    });
+                }
+            }
             Tick::Dive => self.dive(),
             Tick::Switcher => self.open_switcher(),
             Tick::Apps => {
@@ -1119,14 +1140,50 @@ impl App {
         self.forget_return(h);
         // All of them at once would only be a mess, and one that is on its way goes on.
         if self.screens.iter().all(|s| !s.has_tuck(h)) && self.screens.iter().map(|s| s.tuck_count()).sum::<usize>() < 3 {
-            self.tuck(h, false);
+            if wins::gone(h) {
+                self.tuck(h, false);
+            } else {
+                self.hold(h);
+            }
         }
     }
     pub fn put_away(&mut self, h: isize) {
         self.forget_return(h);
         // Its picture lies over it first, so nothing blinks.
-        self.tuck(h, false);
+        self.hold(h);
         wins::minimize(h);
+    }
+    /// Its picture sets off only when the window itself is gone. Some programs take their time, and there would be two.
+    fn hold(&mut self, h: isize) {
+        if self.game || wins::fullscreen(h).is_some() || self.leaving.iter().any(|l| l.0 == h) {
+            return;
+        }
+        let Some(id) = self.st.owner.get(&h).cloned() else { return };
+        let Some(at) = self.st.wins.iter().find(|w| w.hwnd == h).map(|w| w.monitor) else { return };
+        let Some(place) = wins::seen(h) else { return };
+        let motion = self.motion;
+        if self.screens.iter_mut().find(|s| s.m.id == at).is_some_and(|s| s.lay_over(motion, &id, h, place)) {
+            self.leaving.push((h, Instant::now()));
+            self.after(Tick::Leaving, 0);
+        }
+    }
+    fn leaves(&mut self) {
+        /// It does not want to go, or its program hangs.
+        const PATIENCE: Duration = Duration::from_millis(2000);
+        for (h, since) in std::mem::take(&mut self.leaving) {
+            if wins::gone(h) {
+                if self.tuck(h, false).is_none() {
+                    self.screens.iter_mut().filter(|s| s.has_tuck(h)).for_each(|s| s.landed(h));
+                }
+            } else if since.elapsed() > PATIENCE {
+                self.screens.iter_mut().filter(|s| s.has_tuck(h)).for_each(|s| s.landed(h));
+            } else {
+                self.leaving.push((h, since));
+            }
+        }
+        if !self.leaving.is_empty() {
+            self.after(Tick::Leaving, 8);
+        }
     }
     fn forget_return(&mut self, h: isize) {
         if let Some(n) = self.returns.iter().position(|r| r.window == h) {
@@ -1136,6 +1193,10 @@ impl App {
     }
     /// Bring a window to the front. One that was put away comes out of its icon.
     pub fn bring(&mut self, h: isize) {
+        if self.leaving.iter().any(|l| l.0 == h) {
+            self.leaving.retain(|l| l.0 != h);
+            self.screens.iter_mut().filter(|s| s.has_tuck(h)).for_each(|s| s.landed(h));
+        }
         if self.returns.iter().any(|r| r.window == h && r.fading.is_none()) {
             return;
         }
@@ -1714,6 +1775,11 @@ impl App {
                 }
             }
             Msg::WallThere => self.wallpaper(),
+            Msg::Beneath(c) => {
+                if self.over_window() {
+                    self.beneath(Some(c));
+                }
+            }
             Msg::LockStays => self.say(tr("The lock screen keeps its picture"), tr("Windows did not take another one")),
             Msg::WallGone => self.set(|c| (c.wall.picture, c.wall.before) = Default::default()),
             Msg::Wallpapers(v) => {
@@ -1753,6 +1819,7 @@ impl App {
             reduced: !cfg.look.moves(sys.animations),
         };
         let pal = Palette::new(dark, accent, cfg.look.tint).finish(cfg.look.finish);
+        self.st.plain_shadow = pal.shadow;
         self.st.pal = self.st.ground.map_or(pal, |g| pal.over(g));
         self.gfx.air.set(self.st.ground.map_or(Color::BLACK, Palette::black_over));
     }
@@ -2168,6 +2235,29 @@ impl App {
         }
         self.aside();
         self.banners();
+        if !self.over_window() {
+            self.beneath(None);
+        } else if !self.waiting(Tick::Beneath) {
+            // Once the bar is out of the picture.
+            self.after(Tick::Beneath, 350);
+        }
+    }
+    /// The island is on its own, with whatever is behind it.
+    fn over_window(&self) -> bool {
+        self.st.isle().is_some() && !(self.st.cfg.top.on && self.st.top_here)
+    }
+    /// Its shadow suits that, as the others suit the wallpaper.
+    fn beneath(&mut self, c: Option<Color>) {
+        let same = match (self.st.beneath, c) {
+            (Some(a), Some(b)) => (a.r - b.r).abs().max((a.g - b.g).abs()).max((a.b - b.b).abs()) < 0.06,
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        if !same {
+            self.st.beneath = c;
+            for s in &mut self.screens {
+                let _ = s.shade_isle(&self.st);
+            }
+        }
     }
     /// One place for the news is enough: the pop-ups of Windows go while the island shows the same.
     fn banners(&self) {
@@ -2179,13 +2269,29 @@ impl App {
             os::chime::hush(heard && a.hush_windows, heard && a.sound && a.hush_apps);
         }
     }
+    fn joins(&mut self) {
+        self.cancel(Tick::Join);
+        if let Some(here) = self.join.take() {
+            self.st.top_here = here;
+            self.dirty |= topic::VIEW;
+        }
+    }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
         self.aside_top();
         let main = &self.st.main;
         let here = !self.game && !self.covered.contains(main) && !self.top_reached.contains(main);
-        if std::mem::replace(&mut self.st.top_here, here) != here {
-            self.dirty |= topic::VIEW;
+        if self.st.top_here == here {
+            self.cancel(Tick::Join);
+        } else if self.join != Some(here) || !self.waiting(Tick::Join) {
+            // One with the bar, it is so from the moment the border of the bar touches it.
+            let wait = if self.st.cfg.joined() { self.touch() } else { Duration::ZERO };
+            self.join = Some(here);
+            if wait.is_zero() {
+                self.joins();
+            } else {
+                self.later(Tick::Join, wait.as_millis() as u64);
+            }
         }
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
