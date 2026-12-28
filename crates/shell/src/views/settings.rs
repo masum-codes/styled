@@ -304,19 +304,18 @@ fn rows(l: &mut List, p: Page) {
             l.section("Styled");
             l.toggle(tr("Use Styled"), tr("Off gives everything back to Windows. The Styled icon by the clock turns it on again"), cfg.general.on, |c| c.general.on ^= true);
             l.section(tr("Basics"));
-            let mine = cfg.general.language.as_str();
-            let label = tongue::language(mine).map_or(tr("Automatic"), |m| m.2);
-            let sub = if mine == "auto" { tr("Like Windows. Gemini translates all but English and Polish") } else { tr("Gemini translates all but English and Polish, once") };
+            let english = cfg.general.language == "en";
             match st.tongue.busy {
                 Some((code, far)) => {
                     let far = format!("{} {} {:.0}%", tr("Translating:"), tongue::language(code).map_or("", |m| m.2), far * 100.0);
                     let far = if st.tongue.waits { format!("{far} · {}", tr("Gemini is busy, asking again")) } else { far };
                     let _ = l.row(tr("Language"), &far, 0.0);
                 }
-                None => l.button(tr("Language"), sub, label, Act::Tongues),
-            }
-            if st.tongue.choose && l.words.is_empty() {
-                languages(l, tongue::all(), if mine == "auto" { "" } else { mine }, tr("Language"), |code| Act::Tongue(if code.is_empty() { "auto" } else { code }));
+                None => {
+                    let sub = if english { "" } else { tr("Like Windows. Gemini translates all but English and Polish") };
+                    let set = |code: &'static str| Rc::new(move |c: &mut Config| c.general.language = code.into()) as Change;
+                    l.pick(tr("Language"), sub, &[(tr("Windows default"), !english, set("auto")), (tr("English"), english, set("en"))]);
+                }
             }
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));

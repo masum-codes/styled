@@ -87,10 +87,10 @@ which you add yourself in *Settings → Voice typing*.
 - **Settings app of Windows** in the colours, glass and corners of Styled, with a side menu that moves smoothly, if you leave that switch on.
 - **Looks**: several styles of glass, light and dark, accent, colour of the icon, corners, transparency, fonts, sizes.
 - **Movement** of its own: windows grow out of their icon and go back into it. There is a calm style, three speeds, and none at all when Windows is told so.
-- **Every language**: it follows the language of Windows. English and Polish are built in; more than 130 others are translated once by Gemini, with your free key.
+- **Every language**: it follows the language of Windows, or stays English if you like. English and Polish are built in; more than 130 others are translated once by Gemini, with your free key.
 - Keyboard control everywhere, and names and values for screen readers.
 
-![Settings: appearance and languages](docs/images/settings.jpg)
+![Settings: appearance and window layouts](docs/images/settings.jpg)
 
 Everything can be switched off on its own, and *Settings → General → Use Styled* gives all of Windows back at once.
 

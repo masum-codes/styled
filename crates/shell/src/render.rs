@@ -474,10 +474,6 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome1" => What::Welcome(1),
         "welcome2" => What::Welcome(2),
         _ => match name.split_once('-') {
-            Some(("settings", "tongues")) => {
-                st.tongue.choose = true;
-                What::Settings(Page::General)
-            }
             Some(("settings", "languages")) => {
                 st.speech.choose = true;
                 st.speech.has_key = true;

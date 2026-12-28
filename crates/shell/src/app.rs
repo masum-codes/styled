@@ -795,7 +795,7 @@ impl App {
                 }
             }
             Tick::Desktop => {}
-            Tick::Tongue => self.catch_up(),
+            Tick::Tongue => self.catch_up(false),
             Tick::Tip => self.show_tip(),
             Tick::CallOver => {
                 self.st.call = None;
@@ -1639,7 +1639,7 @@ impl App {
                 st.speech.good = g;
                 self.dirty |= topic::SPEECH;
                 if g == Some(true) {
-                    self.catch_up();
+                    self.catch_up(true);
                 }
             }
             Msg::Limits(accounts, found) => {
@@ -3053,6 +3053,9 @@ impl App {
                 self.wallpaper();
             }
             self.after(Tick::Restyle, 25);
+        }
+        if was.general.language != now.general.language {
+            self.catch_up(true);
         }
         if was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
             let open = self.shown.panel.clone();

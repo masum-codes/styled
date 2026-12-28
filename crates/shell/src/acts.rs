@@ -495,9 +495,7 @@ impl App {
             }
             Act::Dictate => self.dictate(),
             Act::ForgetKey => self.forget_key(),
-            Act::Languages => self.show_tongues(true),
-            Act::Tongues => self.show_tongues(false),
-            Act::Tongue(code) => self.choose_tongue(code),
+            Act::Languages => self.show_tongues(),
             Act::Language(code) => self.choose_spoken(code),
             Act::InstallAi(m) => crate::accounts::install_app(m, &self.link),
             Act::LookForUpdate => self.look_for_update(),

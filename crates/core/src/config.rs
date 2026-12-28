@@ -266,7 +266,7 @@ impl Default for Dynamic {
 pub struct General {
     /// Off: Windows has everything back, and an icon by the clock waits to be clicked.
     pub on: bool,
-    /// `auto` like Windows, or a code: `en` and `pl` are built in, others are in the folder `languages`.
+    /// `auto` like Windows, or `en`.
     pub language: String,
     pub name: String,
     pub size: Size,
@@ -719,7 +719,7 @@ impl Config {
     pub fn repair(&mut self) {
         self.widgets.repair();
         self.windows.repair();
-        if crate::tongue::language(&self.general.language).is_none() {
+        if self.general.language != "en" {
             self.general.language = "auto".into();
         }
         let mut seen = std::collections::HashSet::new();
@@ -791,10 +791,9 @@ mod tests {
         assert!(Config::parse("[widgets]\ndrag = true").widgets.drag);
     }
     #[test]
-    fn the_language_of_windows_unless_another_is_chosen() {
+    fn the_language_of_windows_unless_it_is_english() {
         let l = |s: &str| Config::parse(s).general.language;
-        assert_eq!((l(""), l("[general]\nlanguage = \"en\""), l("[general]\nlanguage = \"bn\"")), ("auto".into(), "en".into(), "bn".into()));
-        assert_eq!(l("[general]\nlanguage = \"..\\\\x\""), "auto", "it becomes the name of a file");
+        assert_eq!((l(""), l("[general]\nlanguage = \"en\""), l("[general]\nlanguage = \"bn\"")), ("auto".into(), "en".into(), "auto".into()));
     }
     #[test]
     fn middle_click_keeps_the_old_default_and_remembers_the_choice() {

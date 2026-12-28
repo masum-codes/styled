@@ -340,8 +340,6 @@ pub enum Act {
     /// By its code; empty to have it found out.
     Language(&'static str),
     /// The same for the interface itself.
-    Tongues,
-    Tongue(&'static str),
     Open(What),
     Toggle(What),
     Close,

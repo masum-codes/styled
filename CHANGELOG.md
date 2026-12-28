@@ -13,8 +13,9 @@ Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to
 - Windows that belong together can be saved under a name and opened again with one click, each in its place: in the settings, in the menu
   under the right button on the bar, and in the search. What is not running is started.
 - Updates are found even when GitHub has had too many questions from your internet connection. Styled then waited and said nothing.
-- A new language no longer stays at 0%: Gemini is asked with a lighter model that answers at once, in smaller parts, and every part is
-  kept as it comes. If something interrupts it, choose the language again and it goes on from there.
+- Settings, General, Language has two choices now: like Windows, or English.
+- When Windows speaks a language that is not built in, its translation no longer stays at 0%: Gemini is asked with a lighter model that
+  answers at once, in smaller parts, and every part is kept as it comes. After an interruption it goes on from there.
 - Settings, About shows how far the download of an update is.
 - The Settings app of Windows keeps its glass when another window is in front. It used to become one plain colour.
 

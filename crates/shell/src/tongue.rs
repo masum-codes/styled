@@ -23,8 +23,6 @@ const BREATH: Duration = Duration::from_secs(12);
 
 #[derive(Default)]
 pub struct Tongue {
-    /// The languages are shown in the settings.
-    pub choose: bool,
     /// Being translated: which, and how far it is.
     pub busy: Option<(&'static str, f32)>,
     /// The service has no time right now and is asked again.
@@ -33,7 +31,7 @@ pub struct Tongue {
 pub enum Step {
     Far(f32),
     Wait,
-    /// Which was asked for by hand is put to use.
+    /// Whether it was asked for by hand, and what went wrong.
     Done(bool, Option<Trouble>),
 }
 
@@ -129,11 +127,10 @@ fn head(key: &str) -> String {
     format!("x-goog-api-key: {key}\r\nContent-Type: application/json")
 }
 impl App {
-    /// Shows the languages in the settings, or puts them away; the search in them begins anew.
-    pub fn show_tongues(&mut self, speech: bool) {
-        let open = if speech { &mut self.st.speech.choose } else { &mut self.st.tongue.choose };
-        *open = !*open;
-        let open = *open;
+    /// Shows the languages one can speak, or puts them away; the search in them begins anew.
+    pub fn show_tongues(&mut self) {
+        let open = !self.st.speech.choose;
+        self.st.speech.choose = open;
         self.st.drafts.insert(Field::Tongue, Default::default());
         self.set_field(open.then_some(Field::Tongue));
         self.dirty |= topic::SPEECH | topic::EDIT;
@@ -144,19 +141,8 @@ impl App {
         if words.is_empty() {
             return;
         }
-        let hit = |l: &&tongue::Named| tongue::found(l, tr(l.1), &words);
-        match self.panel() {
-            Some(What::Settings(Page::Speech)) => {
-                if let Some(l) = live::LANGUAGES.iter().find(hit) {
-                    self.choose_spoken(l.0);
-                }
-            }
-            Some(What::Settings(_)) if self.st.tongue.choose => {
-                if let Some(l) = tongue::all().find(hit) {
-                    self.choose_tongue(l.0);
-                }
-            }
-            _ => {}
+        if let (Some(What::Settings(Page::Speech)), Some(l)) = (self.panel(), live::LANGUAGES.iter().find(|l| tongue::found(l, tr(l.1), &words))) {
+            self.choose_spoken(l.0);
         }
     }
     /// The one that is spoken, for typing by voice.
@@ -166,28 +152,20 @@ impl App {
         self.set(|c| c.speech.language = code.into());
         self.dirty |= topic::SPEECH;
     }
-    /// One was chosen in the settings.
-    pub fn choose_tongue(&mut self, code: &'static str) {
-        self.st.tongue.choose = false;
-        self.set_field(None);
-        self.dirty |= topic::SPEECH;
-        if built_in(code) || tongue::enough(&store::load(&file(code))) {
-            return self.set(|c| c.general.language = code.into());
-        }
-        if !vault::has(live::KEY) {
-            self.st.speech.has_key = false;
-            self.open(What::Settings(Page::Speech), None, None);
-            return self.say(tr("Gemini translates this language"), tr("Add your free key here once, then choose the language again."));
-        }
-        self.learn(code, true);
-    }
     /// Windows may speak one that was never translated, and after an update there may be texts it does not know yet.
-    pub fn catch_up(&mut self) {
+    /// `asked`: somebody has just chosen it and wants to know why nothing happens.
+    pub fn catch_up(&mut self, asked: bool) {
         let Some(l) = tongue::language(meant(&self.st.cfg.general.language, self.st.look.polish)).filter(|l| !built_in(l.0)) else { return };
         let have: Texts = store::load(&file(l.0));
-        if have.get(tongue::MADE_FOR).is_none_or(|v| v != env!("CARGO_PKG_VERSION")) && !tongue::missing(&have).is_empty() {
-            self.learn(l.0, false);
+        if have.get(tongue::MADE_FOR).is_some_and(|v| v == env!("CARGO_PKG_VERSION")) || tongue::missing(&have).is_empty() {
+            return;
         }
+        if asked && !tongue::enough(&have) && !vault::has(live::KEY) {
+            self.st.speech.has_key = false;
+            self.open(What::Settings(Page::Speech), None, None);
+            return self.say(tr("Gemini translates this language"), tr("Add your free key here once. The rest happens by itself."));
+        }
+        self.learn(l.0, asked);
     }
     fn learn(&mut self, code: &'static str, asked: bool) {
         let (Some(l), Some(key), None) = (tongue::language(code), vault::get(live::KEY), self.st.tongue.busy) else { return };
@@ -234,12 +212,9 @@ impl App {
         };
         (self.st.tongue.busy, self.st.tongue.waits) = (None, false);
         let ready = tongue::enough(&store::load(&file(code)));
-        if ready && (asked || meant(&self.st.cfg.general.language, self.st.look.polish) == code) {
+        if ready && meant(&self.st.cfg.general.language, self.st.look.polish) == code {
             // Read it anew, even if it is in use already.
             i18n::set_other(None);
-            if asked {
-                self.set(|c| c.general.language = code.into());
-            }
             self.look();
             self.dirty |= topic::ALL;
         } else if let (true, Some(t)) = (asked, trouble) {
