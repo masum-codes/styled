@@ -639,17 +639,17 @@ impl Page {
                         l.paint(s.r.w, s.r.h, k * more, |p| {
                             p.corners = cx.st.cfg.look.round();
                             let a = p.area();
-                            if !matches!(s.draw, Drawn::Mark(_)) {
+                            if s.draw.light().is_none() {
                                 draw_sprite(p, &cx.st.pal, &s.draw, a)
                             }
                         })?;
                         if let Some(p) = live.panes.take() {
                             l.visual.Children()?.Remove(&p.visual)?;
                         }
-                        if let Drawn::Mark(col) = s.draw {
+                        if let Some(light) = s.draw.light() {
                             let at = px(marked(rect(0.0, 0.0, s.r.w, s.r.h)), k);
                             let (small, gap, round) = measure(at.w);
-                            let p = Panes::new(cx.gfx, at, small.round(), gap.round(), round, &crate::ui::shine(col))?;
+                            let p = Panes::new(cx.gfx, at, small.round(), gap.round(), round, &light)?;
                             p.slide(self.turned, None, Duration::ZERO)?;
                             l.visual.Children()?.InsertAtTop(&p.visual)?;
                             live.panes = Some(p);
@@ -659,8 +659,8 @@ impl Page {
                         holder.SetSize(Vector2 { X: r.w, Y: r.h })?;
                     }
                     if fresh {
-                        // It stands on the edge of the screen; the arrow turns around its middle.
-                        let ground = if matches!(s.draw, Drawn::Arrow(_)) { r.h / 2.0 } else { self.ground(cx, r.h) };
+                        // It stands on the edge of the screen; the arrow turns around its middle, and the mark at the top gives way to it.
+                        let ground = if matches!(s.draw, Drawn::Arrow(_) | Drawn::Clear(_)) { r.h / 2.0 } else { self.ground(cx, r.h) };
                         l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: ground, Z: 0.0 })?;
                     }
                     if fresh && s.magnify {

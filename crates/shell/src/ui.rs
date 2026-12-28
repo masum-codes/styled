@@ -161,8 +161,20 @@ pub enum Drawn {
     Dot(Color),
     /// The mark of Start, in its colour.
     Mark(Color),
+    /// The same of clear glass, on the bar at the top.
+    Clear(Color),
     /// Turns over while what it opens is open.
     Arrow(char),
+}
+impl Drawn {
+    /// What lies over the panes, if it is a mark.
+    pub fn light(&self) -> Option<[(f32, Color); 3]> {
+        match self {
+            Drawn::Mark(col) => Some(shine(*col)),
+            Drawn::Clear(col) => Some(clear(*col)),
+            _ => None,
+        }
+    }
 }
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
@@ -170,7 +182,7 @@ impl PartialEq for Drawn {
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
-            (Drawn::Mark(a), Drawn::Mark(b)) => a == b,
+            (Drawn::Mark(a), Drawn::Mark(b)) | (Drawn::Clear(a), Drawn::Clear(b)) => a == b,
             (Drawn::Arrow(a), Drawn::Arrow(b)) => a == b,
             _ => false,
         }
@@ -457,10 +469,9 @@ pub fn measure(w: f32) -> (f32, f32, f32) {
 pub fn panes(p: &Painter, r: Rect, col: Color) {
     split(p, r, &shine(col));
 }
-/// The same, of clear glass: light on dark, dark on light, and what is behind shows through.
-pub fn clear_panes(p: &Painter, r: Rect, c: &Palette) {
-    let of = |a: f32| if c.dark { Color::WHITE.alpha(a) } else { c.text.alpha(a) };
-    split(p, r, &[(0.0, of(0.92)), (0.5, of(0.62)), (1.0, of(0.38))]);
+/// The light of the mark of clear glass: what is behind shows through.
+fn clear(col: Color) -> [(f32, Color); 3] {
+    [(0.0, col.alpha(0.92)), (0.5, col.alpha(0.62)), (1.0, col.alpha(0.38))]
 }
 fn split(p: &Painter, r: Rect, light: &[(f32, Color)]) {
     let (small, gap, round) = measure(r.w);
@@ -481,6 +492,7 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
         Drawn::Arrow(g) => p.icon(*g, r, 12.0, c.text),
         Drawn::Mark(col) => panes(p, marked(r), *col),
+        Drawn::Clear(col) => split(p, marked(r), &clear(*col)),
     }
 }
 

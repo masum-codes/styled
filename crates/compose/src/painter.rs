@@ -230,9 +230,16 @@ pub struct Painter<'a> {
     pub size: (f32, f32),
     /// How round corners are; 1 is what the drawing asks for, 0 is square. Circles stay circles.
     pub corners: f32,
+    /// Text and glyphs one step bolder than asked for.
+    pub heavy: bool,
     /// What can be seen of the area; anything outside is not worth drawing.
     seen: Rect,
     clips: Vec<Rect>,
+}
+
+/// One step bolder.
+pub fn heavier(weight: u16) -> u16 {
+    if weight < 600 { 600 } else { 700 }
 }
 
 fn c(v: Color) -> D2D1_COLOR_F {
@@ -251,7 +258,7 @@ impl<'a> Painter<'a> {
             dc.SetTransform(&base);
             dc.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         }
-        Self { dc, gfx, base, scale, size, corners: 1.0, seen: rect(0.0, 0.0, size.0, size.1), clips: vec![] }
+        Self { dc, gfx, base, scale, size, corners: 1.0, heavy: false, seen: rect(0.0, 0.0, size.0, size.1), clips: vec![] }
     }
     pub fn shared(&self) -> &'a Shared {
         &self.gfx.shared
@@ -424,7 +431,7 @@ impl<'a> Painter<'a> {
         let Some(b) = self.brush(t.color) else { return };
         unsafe {
             let sh = &self.gfx.shared;
-            let Ok(f) = sh.format(t.size, t.weight, t.align, t.wrap, false) else { return };
+            let Ok(f) = sh.format(t.size, self.weight(t.weight), t.align, t.wrap, false) else { return };
             let utf: Vec<u16> = s.encode_utf16().collect();
             let Ok(l) = sh.dwrite.CreateTextLayout(&utf, &f, a.w, a.h) else { return };
             let _ = l.SetTypography(&sh.tabular, DWRITE_TEXT_RANGE { startPosition: 0, length: utf.len() as u32 });
@@ -432,7 +439,10 @@ impl<'a> Painter<'a> {
         }
     }
     pub fn measure(&self, s: &str, size: f32, weight: u16) -> f32 {
-        self.gfx.shared.measure(s, size, weight, None).0
+        self.gfx.shared.measure(s, size, self.weight(weight), None).0
+    }
+    fn weight(&self, asked: u16) -> u16 {
+        if self.heavy { heavier(asked) } else { asked }
     }
     /// How high the text gets when it is broken into lines of this width.
     pub fn height(&self, s: &str, size: f32, weight: u16, w: f32) -> f32 {
@@ -445,7 +455,7 @@ impl<'a> Painter<'a> {
         }
         let Some(b) = self.brush(col) else { return };
         unsafe {
-            let Ok(f) = self.gfx.shared.format(size, 400, Align::Center, false, true) else { return };
+            let Ok(f) = self.gfx.shared.format(size, if self.heavy { 700 } else { 400 }, Align::Center, false, true) else { return };
             let mut buf = [0u16; 2];
             let grow = a.inset(-size, -size);
             self.dc.DrawText(glyph.encode_utf16(&mut buf), &f, &r(grow), &b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);

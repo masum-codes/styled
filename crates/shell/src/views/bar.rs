@@ -2,7 +2,7 @@
 use styled_platform::audio::Of;
 use crate::state::*;
 use crate::ui::*;
-use styled_compose::painter::Shared;
+use styled_compose::painter::{heavier, Shared};
 use styled_compose::Align;
 use styled_core::agents::Phase;
 use styled_core::color::{Color, Palette};
@@ -30,6 +30,8 @@ struct Flow<'u, 'a, 'p> {
     c: Palette,
     x: f32,
     h: f32,
+    /// Bolder, as on the bar at the top.
+    heavy: bool,
 }
 impl<'a, 'p> Flow<'_, 'a, 'p> {
     fn add(&mut self, w: f32, f: impl FnOnce(&mut Ui<'a, 'p>, Rect)) {
@@ -47,7 +49,8 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
     }
     /// Text in the space `like` would take, so that the island does not twitch with every digit.
     fn sized(&mut self, s: &str, like: &str, size: f32, weight: u16, col: Color) {
-        let w = self.sh.measure(s, size, weight, None).0.max(self.sh.measure(like, size, weight, None).0).ceil() + 1.0;
+        let as_drawn = if self.heavy { heavier(weight) } else { weight };
+        let w = self.sh.measure(s, size, as_drawn, None).0.max(self.sh.measure(like, size, as_drawn, None).0).ceil() + 1.0;
         self.add(w, |ui, r| ui.text(s, r, size, weight, col));
     }
     fn icon(&mut self, glyph: char, size: f32, col: Color) {
@@ -57,7 +60,7 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
     let h = if i == Island::Pill { pill_height(st) } else { H };
-    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h, heavy: false };
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
 }
@@ -81,12 +84,12 @@ pub fn draw(ui: &mut Ui, i: Island) {
         // Without words on it, it says them when pointed at.
         s.tip = (i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
     }
-    island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
+    island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h, heavy: false }, st, ctx, i);
 }
 
 /// How wide an island is on a bar of the height `h`.
 pub fn width(st: &State, sh: &Shared, ctx: Ctx, i: Island, h: f32) -> f32 {
-    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h, heavy: true };
     island(&mut f, st, ctx, i);
     f.x.ceil()
 }
@@ -99,7 +102,7 @@ pub fn inline(ui: &mut Ui, i: Island, r: Rect) {
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.detail = detail(st, i);
     }
-    island(&mut Flow { ui: Some(ui), sh, c, x: r.x, h: r.h }, st, ctx, i);
+    island(&mut Flow { ui: Some(ui), sh, c, x: r.x, h: r.h, heavy: true }, st, ctx, i);
 }
 /// Which of the network, the sound and the battery are left for this bar.
 pub fn quick_here(st: &State) -> [bool; 3] {
@@ -248,7 +251,7 @@ const VOLUME_H: f32 = 32.0;
 /// Its bar, when nothing asks for more.
 const VOLUME_BAR: f32 = 90.0;
 pub fn volume_size(st: &State, sh: &Shared) -> (f32, f32) {
-    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: VOLUME_H };
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: VOLUME_H, heavy: false };
     volume_row(&mut f, st, VOLUME_BAR);
     (f.x.ceil(), VOLUME_H)
 }
@@ -256,7 +259,7 @@ pub fn volume(ui: &mut Ui) {
     let (st, c, sh) = (ui.st, ui.c, ui.p.shared());
     // Above the windows of an app it is as wide as they are.
     let more = (ui.p.area().w - volume_size(st, sh).0).max(0.0);
-    volume_row(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h: VOLUME_H }, st, VOLUME_BAR + more);
+    volume_row(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h: VOLUME_H, heavy: false }, st, VOLUME_BAR + more);
 }
 /// How loud an app is, or else the computer.
 fn volume_row(f: &mut Flow, st: &State, bar: f32) {
@@ -452,7 +455,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             for (glyph, v) in [('↓', st.stats.down), ('↑', st.stats.up)] {
                 f.text(&glyph.to_string(), 13.0, 600, c.accent);
                 f.gap(4.0);
-                f.sized(&speed(v), "88.8 MB/s", 12.5, 400, c.text);
+                let says = speed(v);
+                // The upper bar has no edge around it, so room for more than there is looks like a gap.
+                let like = if f.heavy { says.as_str() } else { "88.8 MB/s" };
+                f.sized(&says, like, 12.5, 400, c.text);
                 f.gap(if glyph == '↓' { 8.0 } else { 0.0 });
             }
         }

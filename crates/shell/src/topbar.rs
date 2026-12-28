@@ -3,7 +3,7 @@ use crate::acts::At;
 use crate::app::App;
 use crate::overlay::{Overlay, Slot};
 use crate::state::*;
-use crate::surface::{px, Cx, Place, Surface};
+use crate::surface::{px, Cx, Place, Poke, Surface};
 use crate::ui::Ctx;
 use crate::views::{self, topbar::H, topic};
 use crate::win::{self, Button, Ev};
@@ -39,6 +39,8 @@ pub struct TopBar {
     region: Vec<(i32, i32, i32, i32, i32)>,
     hover: Option<Place>,
     press: Option<(Place, String, Button)>,
+    /// Its menu was open when the mark was pressed, so that click only closes it.
+    shut: bool,
     seen: bool,
 }
 
@@ -68,6 +70,7 @@ impl TopBar {
                 region: vec![],
                 hover: None,
                 press: None,
+                shut: false,
                 seen: true,
                 m: m.clone(),
             })
@@ -117,7 +120,7 @@ impl TopBar {
         }
         Ok(())
     }
-    fn refresh(&mut self, st: &State, motion: Motion, dirty: u32) -> Result<()> {
+    fn refresh(&mut self, st: &State, motion: Motion, menu: bool, dirty: u32) -> Result<()> {
         let r = self.place(st);
         let k = self.scale();
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: k, lens: &self.lens };
@@ -130,7 +133,8 @@ impl TopBar {
                 self.bar = Some(s);
             }
         }
-        if let Some(s) = &self.bar {
+        if let Some(s) = &mut self.bar {
+            s.page.turn(&cx, menu)?;
             s.glass.bare(!st.cfg.top.background)?;
         }
         let p = px(r, k);
@@ -170,6 +174,9 @@ impl TopBar {
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.base * self.zoom, lens: &self.lens };
         if let Some(s) = &mut self.bar {
             let _ = s.page.press(&cx, place, at.map(|(x, y)| (x - s.rect.x, y - s.rect.y)));
+            if let Some(key) = s.page.spot(place).and_then(|p| p.pic.clone()) {
+                let _ = s.page.poke(&cx, &key, if at.is_some() { Poke::Down } else { Poke::Up });
+            }
         }
     }
 }
@@ -212,7 +219,8 @@ impl App {
         }
     }
     pub fn refresh_top(&mut self, dirty: u32) -> bool {
-        self.tops.iter_mut().all(|t| t.refresh(&self.st, self.motion, dirty).is_ok())
+        let menu = self.shown.menu.as_ref().filter(|p| p.what == What::Menu(Menu::Mark)).map(|p| p.monitor);
+        self.tops.iter_mut().all(|t| t.refresh(&self.st, self.motion, menu == Some(t.m.id), dirty).is_ok())
     }
     pub fn reserve_top(&mut self) {
         let on = !self.run.trial;
@@ -246,6 +254,7 @@ impl App {
         let k = self.tops[n].scale();
         let (x, y) = (x as f32 / k, y as f32 / k);
         let (st, motion) = (&self.st, self.motion);
+        let marks = self.shown.menu.as_ref().is_some_and(|p| p.what == What::Menu(Menu::Mark) && p.monitor == self.tops[n].m.id);
         let t = &mut self.tops[n];
         match *e {
             Ev::Move(..) => t.point(st, motion, Some((x, y))),
@@ -256,6 +265,7 @@ impl App {
             }
             Ev::Press(_, button, ..) => {
                 t.point(st, motion, Some((x, y)));
+                t.shut = marks;
                 if let Some(place) = t.hover {
                     let label = t.bar.as_ref().and_then(|s| s.page.spot(place)).map_or(String::new(), |s| s.label.clone());
                     win::capture(Some(t.input));
@@ -271,7 +281,7 @@ impl App {
                 win::capture(None);
                 t.feel(st, motion, place, None);
                 t.point(st, motion, Some((x, y)));
-                let (zoom, monitor, over) = (t.zoom, t.m.id, t.hover == Some(place));
+                let (zoom, monitor, over, shut) = (t.zoom, t.m.id, t.hover == Some(place), t.shut);
                 let found = t.bar.as_ref().and_then(|s| Some((s.page.spot(place)?.clone(), s.page.place(place)?.offset(s.rect.x, s.rect.y))));
                 let Some((spot, r)) = found.filter(|f| over && f.0.label == label) else { return true };
                 let act = match button {
@@ -279,6 +289,9 @@ impl App {
                     Button::Right => spot.alt,
                     Button::Middle => return true,
                 };
+                if shut && matches!(act, Act::Open(What::Menu(Menu::Mark))) {
+                    return true;
+                }
                 // What opens has the scale of everything else, and comes out of the lower edge.
                 let from = rect(r.x * zoom, r.y * zoom, r.w * zoom, r.h * zoom);
                 let (x, y) = match &act {

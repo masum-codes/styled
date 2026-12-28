@@ -6,6 +6,12 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
+## 1.0.5
+
+- Top bar: the panes of the logo change places when its menu opens, like those of Start, and it gives way when pressed. Text and icons are
+  bolder and brighter, and a second click on the logo closes its menu.
+- Top bar: the internet speed takes only as much room as its numbers need.
+
 ## 1.0.4
 
 - The Computer widget is new again: three wide rings for processor, memory and disk, with the numbers written below them.

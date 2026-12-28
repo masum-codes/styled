@@ -10,6 +10,9 @@ use styled_core::{rect, Rect};
 
 /// Its height in units of its own; they grow with it.
 pub const H: f32 = 32.0;
+/// The sprite of the mark, and its place: the mark fills 16 of it.
+const MARK: &str = "mark:";
+const MARK_W: f32 = 80.0 / 3.0;
 
 /// What is still free on the right and on the left of the middle.
 type Sides = [Rect; 2];
@@ -24,14 +27,20 @@ fn middle(st: &State) -> f32 {
 
 pub fn draw(ui: &mut Ui) {
     let st = ui.st;
+    // It is thin, and often there is nothing behind it but the wallpaper.
+    ui.p.heavy = true;
+    ui.c.dim = ui.c.text.alpha(ui.c.text.a * 0.8);
     let a = ui.p.area().inset(8.0, 0.0);
     let room = (a.w / 2.0 - middle(st)).max(40.0);
     let mut left = rect(a.x, a.y, room, a.h);
     // The mark, with the menu of the system behind it.
     let start = left.cut_left(34.0);
-    clear_panes(ui.p, start.center(16.0, 16.0), &ui.c);
+    // Its panes change places while the menu is open, like those of Start.
+    let col = if ui.c.dark { Color::WHITE } else { ui.c.text };
+    ui.out.sprites.push(Sprite { key: MARK.into(), r: start.center(MARK_W, MARK_W), draw: Drawn::Clear(col), magnify: false });
     let s = ui.spot(start.inset(0.0, 3.0), styled_core::APP, 9.0, Act::Open(What::Menu(Menu::Mark)));
     s.alt = Act::Open(What::Menu(Menu::Start));
+    s.pic = Some(MARK.into());
     left.cut_left(4.0);
     let mut sides = [rect(a.right() - room, a.y, room, a.h), left];
     // From the right to the left, and what has no room there goes to the other side of the middle.
@@ -135,6 +144,10 @@ fn front(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let Some(front) = st.wins.iter().find(|w| w.hwnd == st.active) else { return };
     let name = st.owner.get(&front.hwnd).map_or(String::new(), |id| st.app_name(id));
+    // Half a letter of it says nothing.
+    if a.w < 40.0 {
+        return;
+    }
     let w = ui.p.measure(&name, 13.0, 600) + 3.0;
     ui.text(&name, a.cut_left(w.min(a.w)), 13.0, 600, c.text);
     a.cut_left(9.0);
