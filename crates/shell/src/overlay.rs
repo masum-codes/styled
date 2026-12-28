@@ -9,7 +9,7 @@ use crate::views;
 use crate::win;
 use styled_compose::parts::{Frame, Lens};
 use styled_compose::play::{Away, Carrier, Cover, Held, Touch};
-use styled_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
+use styled_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Mouth, Notch, Thumbs};
 use styled_core::config::{Edge, Island, Piece};
 use styled_core::{rect, Rect};
 use styled_motion::Motion;
@@ -146,6 +146,9 @@ pub enum Slot {
     /// Of the widgets on the desktop, which have windows of their own.
     Card,
 }
+
+/// How far the top bar comes out of its border to go around the island.
+const BULGE: f32 = 12.0;
 
 pub struct Overlay {
     pub m: Monitor,
@@ -604,6 +607,10 @@ impl Overlay {
         Ok(())
     }
 
+    /// The gap that the island needs in the border of the top bar.
+    pub fn mouth(&self) -> Option<Mouth> {
+        self.isle.as_ref()?.glass.mouth()
+    }
     /// The dynamic island is on the main screen only.
     fn dynamic(&mut self, st: &State, motion: Motion, placing: bool, dirty: u32) -> Result<()> {
         let shows = self.m.id == st.main && st.isle().is_some();
@@ -632,12 +639,13 @@ impl Overlay {
         let (w, h) = views::dynamic::size(st);
         let s = ((w * z).min(self.ctx.w - 2.0 * layout::MARGIN), h * z);
         let up = layout::lift(st, self.ctx);
+        let joined = st.attached();
         let r = match st.cfg.island.place.filter(|_| !st.cfg.docked()) {
             Some(p) => layout::put(self.ctx, p, s),
             // In the second bar. What is higher hangs out of it.
             None if st.cfg.docked() => {
-                let from = if st.cfg.top.width < 1.0 { 4.0 } else { 0.0 };
-                rect(((self.ctx.w - s.0) / 2.0).round(), from + ((st.cfg.top.height - s.1) / 2.0).max(2.0), s.0, s.1)
+                let from = st.cfg.top.begins();
+                rect(((self.ctx.w - s.0) / 2.0).round(), from + ((st.cfg.top.height + if joined { BULGE } else { 0.0 } - s.1) / 2.0).max(2.0), s.0, s.1)
             }
             // Below the bar, if that is up there.
             None => rect(((self.ctx.w - s.0) / 2.0).round(), if st.cfg.bar.edge == Edge::Top && up < 60.0 { 76.0 + up } else { 8.0 }, s.0, s.1),
@@ -660,6 +668,14 @@ impl Overlay {
                     self.raise();
                 }
             }
+        }
+        if let Some(s) = &self.isle {
+            s.glass.bare(joined)?;
+            // The bar goes around it, in its own glass and with its own border.
+            let k = self.scale;
+            let edge = ((st.cfg.top.begins() + st.cfg.top.height) * k).round();
+            let of = |w: f32, h: f32| (w * k, h * k);
+            s.glass.notch(joined.then(|| Notch { edge, tall: (BULGE * k).round(), flare: of(12.0, BULGE / 2.0), least: of(12.0, BULGE / 2.0), room: 6.0 * k, tint: st.pal.tint.1, line: st.pal.edge().0[3].1 }))?;
         }
         Ok(())
     }

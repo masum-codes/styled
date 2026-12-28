@@ -328,6 +328,7 @@ pub struct Page {
     size: Rect,
     body: Option<Body>,
     hover: Option<Frame>,
+    isle: bool,
     ring: Option<Frame>,
     here: Option<Frame>,
     focus: Option<Frame>,
@@ -363,6 +364,7 @@ impl Page {
             size: Rect::default(),
             body: None,
             hover: None,
+            isle: false,
             ring: None,
             here: None,
             focus: None,
@@ -404,7 +406,8 @@ impl Page {
             glass.pin(&self.root, p.w, p.h)?;
             glass.pin(&self.above, p.w, p.h)?;
             // These are as large as the page.
-            for f in [self.hover.take(), self.ring.take(), self.focus.take(), self.here.take()].into_iter().flatten() {
+            self.isle = *w == What::Dynamic;
+        for f in [self.hover.take(), self.ring.take(), self.focus.take(), self.here.take()].into_iter().flatten() {
                 self.drop_part(&f.visual);
             }
         }
@@ -790,7 +793,7 @@ impl Page {
             f.squeeze(by, on)?;
         }
         let time = cx.motion.bloom();
-        let Some(((x, y), (r, q))) = at.zip(self.spot(p).and_then(|s| Some((s.r, s.glow?)))).filter(|_| !time.is_zero()) else { return Ok(()) };
+        let Some(((x, y), (r, q))) = at.zip(self.spot(p).filter(|s| self.lights(cx, s.r)).and_then(|s| Some((s.r, s.glow?)))).filter(|_| !time.is_zero()) else { return Ok(()) };
         let c = cx.st.pal.glow;
         let light = c.alpha((c.a * 3.2).min(0.5));
         // Above what is painted, below what moves.
@@ -867,9 +870,13 @@ impl Page {
         })
     }
 
+    /// The island as a whole does not light up where the top bar goes around it, or it would look like a pill again.
+    fn lights(&self, cx: &Cx, r: Rect) -> bool {
+        !(self.isle && cx.st.attached() && r.w > self.size.w * 0.7 && r.h > self.size.h * 0.7)
+    }
     pub fn hover(&mut self, cx: &Cx, p: Option<Place>) -> Result<()> {
         let k = cx.scale;
-        let glow = p.and_then(|p| self.spot(p).and_then(|s| Some((p, s.r, s.glow?))));
+        let glow = p.and_then(|p| self.spot(p).filter(|s| self.lights(cx, s.r)).and_then(|s| Some((p, s.r, s.glow?))));
         let (time, spring) = (cx.motion.content_in().mul_f32(0.6), cx.motion.feedback());
         // Within a list the highlight slides, across the page it does not.
         let near = |f: &Frame, r: Rect| {

@@ -32,6 +32,7 @@ mod ui;
 mod uia;
 mod update;
 mod views;
+mod wall;
 mod win;
 
 use styled_platform::{taskbar, util};
@@ -93,6 +94,9 @@ fn main() {
         }
         "--guard" => guard::detach(arg(1).parse().unwrap_or(0)),
         "--watch" => guard::watch(arg(1).parse().unwrap_or(0)),
+        wall::MOVING => {
+            let _ = wall::run(arg(1).parse().unwrap_or(0), arg(2));
+        }
         taskbar::PLACE => taskbar::place(&args[1..]),
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
         styled_platform::context::SERVE => styled_platform::context::serve(explorer::show_props, explorer::reveal),

@@ -26,6 +26,7 @@ pub fn page(p: Page) -> (char, &'static str) {
     match p {
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
+        Page::Wall => (g::PICTURE, tr("Wallpaper")),
         Page::Bar => (g::APPS, tr("Bar")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Widgets => (g::GRID, tr("Widgets")),
@@ -396,6 +397,9 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Bar at the top"), sub, t.on, |c| c.top.on ^= true);
             if cfg.top_height() > 0.0 {
                 l.toggle(tr("Island in the top bar"), tr("The dynamic island in the middle of it. Off, there is none"), cfg.island.on, |c| c.island.on ^= true);
+                if cfg.island.on {
+                    l.toggle(tr("Attach the dynamic island"), tr("The border of the bar goes around it. Needs the background of the bar"), cfg.island.attached, |c| c.island.attached ^= true);
+                }
                 l.toggle(tr("Background"), tr("Off, only the signs and the words are left"), t.background, |c| c.top.background ^= true);
                 l.toggle(tr("Hide it when a window reaches it"), tr("It comes back when the window is gone"), t.hides, |c| c.top.hides ^= true);
                 l.toggle(tr("Hide it when a window fills the screen"), tr("Only for maximised windows"), t.hides_full, |c| c.top.hides_full ^= true);
@@ -403,12 +407,14 @@ fn rows(l: &mut List, p: Page) {
                 for (name, sub, at, says, slide) in [
                     (tr("Height"), tr("Everything in it grows along"), share(t.height, Top::HEIGHT), format!("{} px", t.height as u32), Slide::TopHeight),
                     (tr("Width"), tr("Less than all of it, and it floats with round ends"), share(t.width, Top::WIDTH), format!("{:.0} %", t.width * 100.0), Slide::TopWidth),
+                    (tr("Gap from the top"), tr("How far below the edge of the screen it is"), t.begins() / Top::GAP, format!("{} px", t.begins() as u32), Slide::TopGap),
                 ] {
                     if let Some(q) = l.row(name, sub, 290.0) {
                         l.ui.slider(rect(q.right() - 278.0, q.cy() - 15.0, 220.0, 30.0), at, None, name, slide);
                         l.ui.right(&says, rect(q.right() - 50.0, q.y, 50.0, q.h), 12.5, 400, l.ui.c.text);
                     }
                 }
+                l.button(tr("The usual place and size"), tr("Height, width and gap of the top bar"), tr("Reset to default"), Act::Set(Rc::new(|c| c.top.settle())));
                 l.section(tr("On the top bar"));
                 l.note(tr("What is on here is not on the taskbar."));
                 for p in Piece::ALL.into_iter().rev().filter(|p| *p != Piece::Battery || l.ui.st.battery.is_some()) {
@@ -637,6 +643,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("While a window that runs as administrator is in front, Windows keeps these keys to itself."));
         }
         Page::Speech => speech(l),
+        Page::Wall => walls(l, st),
         Page::Widgets => gadgets(l, st),
         Page::Windows => layouts(l, st),
         Page::Ai => {
@@ -769,6 +776,52 @@ fn rows(l: &mut List, p: Page) {
 
 /// Speaking any language and having it typed in English.
 /// The widgets on the desktop.
+fn wall_name(s: &str) -> &'static str {
+    match s {
+        "panes" => tr("Panes"),
+        "aurora" => tr("Aurora"),
+        "ember" => tr("Ember"),
+        "graphite" => tr("Graphite"),
+        "dunes" => tr("Dunes"),
+        "tide" => tr("Tide"),
+        "halo" => tr("Halo"),
+        _ => tr("Dawn"),
+    }
+}
+fn walls(l: &mut List, st: &State) {
+    use styled_core::scene;
+    let w = &st.cfg.wall;
+    l.section(tr("Wallpapers of Styled"));
+    l.pick(tr("Kind"), tr("Animated ones rest while a window fills the screen"), picks!(w.moves, wall.moves; tr("Animated") => true, tr("Still") => false));
+    // Not among what was searched for: there it is about rows.
+    if l.words.is_empty() {
+        const HIGH: f32 = 134.0;
+        for row in scene::ALL.chunks(3) {
+            for (s, r) in row.iter().zip(l.a.cut_top(HIGH).columns(3, 10.0)) {
+                if l.dry {
+                    continue;
+                }
+                let on = w.picture == s.name;
+                let c = l.ui.c;
+                let p = rect(r.x, r.y + 4.0, r.w, HIGH - 32.0);
+                match st.icon(&format!("{}{}", crate::icons::SCENE, s.name)) {
+                    Some(b) => l.ui.p.image(&b, p, ROW_RADIUS, 1.0),
+                    None => l.ui.p.fill(p, ROW_RADIUS, c.card),
+                }
+                if on {
+                    l.ui.p.stroke(p, ROW_RADIUS, 2.5, c.accent);
+                }
+                l.ui.center(wall_name(s.name), rect(r.x, p.bottom() + 3.0, r.w, 20.0), 12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+                let act = Act::Set(Rc::new(|c: &mut Config| c.wall.picture = s.name.into()));
+                l.ui.spot(p, wall_name(s.name), ROW_RADIUS, act).role = Role::Radio(on);
+            }
+        }
+    }
+    if !w.picture.is_empty() && !w.before.is_empty() {
+        l.button(tr("My own picture"), tr("The one that was there before"), tr("Restore"), Act::Set(Rc::new(|c| c.wall.picture.clear())));
+    }
+    l.button(tr("Other pictures"), tr("Your own ones and those of Windows"), tr("Choose"), Act::Url("ms-settings:personalization-background".into()));
+}
 fn gadgets(l: &mut List, st: &State) {
     use super::cards::{name, size_name, tidy};
     use styled_core::config::{Extent, Gadget, Widgets};

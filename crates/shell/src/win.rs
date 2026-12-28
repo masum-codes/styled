@@ -298,6 +298,21 @@ pub fn under(h: isize, other: isize) {
         let _ = SetWindowPos(hwnd(h), Some(hwnd(other)), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     }
 }
+/// What lies behind this window can be drawn in it, blurred.
+pub fn see_behind(h: isize) {
+    use windows::Win32::Graphics::Dwm::*;
+    let on = BOOL(1);
+    unsafe {
+        let _ = DwmSetWindowAttribute(hwnd(h), DWMWA_USE_HOSTBACKDROPBRUSH, &on as *const _ as _, 4);
+    }
+}
+/// Right above another window, below all that is above that already.
+pub fn above(h: isize, other: isize) {
+    unsafe {
+        let next = GetWindow(hwnd(other), GW_HWNDPREV).ok().filter(|n| id(*n) != h).unwrap_or(HWND_TOP);
+        let _ = SetWindowPos(hwnd(h), Some(next), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    }
+}
 /// A window below `show` of the same size, for windows on their way. Not to be seen until there is one.
 pub fn below(show: isize, x: i32, y: i32, w: i32, h: i32) -> Result<isize> {
     unsafe {

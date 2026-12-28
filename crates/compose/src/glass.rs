@@ -13,6 +13,10 @@ use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use windows::Graphics::Effects::IGraphicsEffectSource;
+use windows::Graphics::{IGeometrySource2D, IGeometrySource2D_Impl};
+use windows::Win32::Graphics::Direct2D::Common::*;
+use windows::Win32::Graphics::Direct2D::*;
+use windows::Win32::System::WinRT::Graphics::Direct2D::{IGeometrySource2DInterop, IGeometrySource2DInterop_Impl};
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
 
@@ -111,6 +115,99 @@ pub struct Glass {
     mouth: Cell<Option<(f32, f32)>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
+    notch: RefCell<Option<(Notch, ContainerVisual)>>,
+    /// The backdrop is what is behind right now.
+    live: Cell<bool>,
+    /// How much of its colour that gets.
+    life: Cell<f32>,
+    opened: RefCell<Option<(Mouth, f32, Vec<Visual>)>>,
+}
+
+/// The glass of a bar bulges out of its lower border and around what is in the middle of it: in a curve out of the
+/// border, down the side, round below, and the same on the other side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Notch {
+    /// Where that border is, in pixels of the overlay.
+    pub edge: f32,
+    /// How far it comes out, at least.
+    pub tall: f32,
+    /// The curve out of the border, as wide and as high as that, and the least one below.
+    pub flare: (f32, f32),
+    pub least: (f32, f32),
+    /// How much wider it is than what is written on it, on each side.
+    pub room: f32,
+    pub tint: Color,
+    pub line: Color,
+}
+/// Where a bar has no border because the notch of another glass goes on from there.
+#[derive(Clone, PartialEq)]
+pub struct Mouth {
+    of: CompositionPropertySet,
+    n: Notch,
+}
+impl Notch {
+    /// The part below the border, counted from there. Its upper corners are far above, where it is cut off.
+    /// `inset`: that much smaller, `up`: counted from further below.
+    fn body(&self, c: &Compositor, of: &CompositionPropertySet, inset: f32, up: f32) -> Result<CompositionRoundedRectangleGeometry> {
+        const OVER: f32 = 200.0;
+        let g = c.CreateRoundedRectangleGeometry()?;
+        let high = format!("Max(g.py + g.h * (1 - g.ay) - {:?}, {:?})", self.edge, self.tall);
+        let text = |s: String| formula(c, of, &s);
+        g.StartAnimation(h!("Offset"), &text(format!("Vector2(g.px - g.w * g.ax - {:?}, {:?})", self.room - inset, -OVER - up))?)?;
+        g.StartAnimation(h!("Size"), &text(format!("Vector2(g.w + {:?}, {high} + {:?})", 2.0 * (self.room - inset), OVER - inset))?)?;
+        g.StartAnimation(h!("CornerRadius"), &text(format!("Vector2(Max(g.r, {:?}), Min(Max(g.r, {:?}), {high} - {:?}))", self.least.0, self.least.1, self.flare.1))?)?;
+        Ok(g)
+    }
+    /// Where the curve on one side begins. `more`: that much wider than it is.
+    fn beside(&self, left: bool, more: f32) -> String {
+        if left {
+            format!("g.px - g.w * g.ax - {:?}", self.room + self.flare.0)
+        } else {
+            format!("g.px + g.w * (1 - g.ax) + {:?}", self.room - more)
+        }
+    }
+}
+/// A formula in which `g` is the shape of a glass.
+fn formula(c: &Compositor, of: &CompositionPropertySet, s: &str) -> Result<ExpressionAnimation> {
+    let x = c.CreateExpressionAnimationWithExpression(&HSTRING::from(s))?;
+    x.SetReferenceParameter(h!("g"), of)?;
+    Ok(x)
+}
+/// A shape for the compositor.
+#[implement(IGeometrySource2D, IGeometrySource2DInterop)]
+struct Drawn(ID2D1Geometry);
+impl IGeometrySource2D_Impl for Drawn_Impl {}
+impl IGeometrySource2DInterop_Impl for Drawn_Impl {
+    fn GetGeometry(&self) -> Result<ID2D1Geometry> {
+        Ok(self.0.clone())
+    }
+    fn TryGetGeometryUsingFactory(&self, _: Ref<ID2D1Factory>) -> Result<ID2D1Geometry> {
+        Err(windows::Win32::Foundation::E_NOTIMPL.into())
+    }
+}
+/// The curve out of a border: what is left of a box when a quarter of an ellipse is taken out of its lower corner on
+/// the outside. `line`: only the curve itself.
+fn curve(gfx: &Gfx, (w, h): (f32, f32), left: bool, line: bool) -> Result<CompositionPath> {
+    unsafe {
+        let p = gfx.factory.CreatePathGeometry()?;
+        let s = p.Open()?;
+        let x = |v: f32| if left { v } else { w - v };
+        s.BeginFigure(Vector2 { X: x(w), Y: h }, if line { D2D1_FIGURE_BEGIN_HOLLOW } else { D2D1_FIGURE_BEGIN_FILLED });
+        s.AddArc(&D2D1_ARC_SEGMENT {
+            point: Vector2 { X: x(0.0), Y: 0.0 },
+            size: D2D_SIZE_F { width: w, height: h },
+            rotationAngle: 0.0,
+            sweepDirection: if left { D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE } else { D2D1_SWEEP_DIRECTION_CLOCKWISE },
+            arcSize: D2D1_ARC_SIZE_SMALL,
+        });
+        if !line {
+            s.AddLine(Vector2 { X: x(w), Y: 0.0 });
+        }
+        s.EndFigure(if line { D2D1_FIGURE_END_OPEN } else { D2D1_FIGURE_END_CLOSED });
+        s.Close()?;
+        let g: IGeometrySource2D = Drawn(p.cast()?).into();
+        CompositionPath::Create(&g)
+    }
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
@@ -187,6 +284,10 @@ impl Glass {
             fade_until: Cell::new(None),
             mouth: Cell::new(None),
             frost: RefCell::new(None),
+            notch: RefCell::new(None),
+            live: Cell::new(false),
+            life: Cell::new(1.0),
+            opened: RefCell::new(None),
         })
     }
 
@@ -209,6 +310,9 @@ impl Glass {
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
+        // They are made of what changes here. Whoever wants them asks again.
+        self.notch(None)?;
+        self.open(None, 0.0)?;
         match &s.backdrop {
             Backdrop::Live => {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
@@ -237,6 +341,8 @@ impl Glass {
         }
         // The wallpaper is drawn as if the sprite were the whole screen.
         let expr = |e: &HSTRING| self.expr(e);
+        self.live.set(matches!(s.backdrop, Backdrop::Live));
+        self.life.set(p.saturation);
         if let Backdrop::Wallpaper(_) = s.backdrop {
             self.backdrop.StopAnimation(h!("Offset"))?;
             self.backdrop.StopAnimation(h!("Size"))?;
@@ -275,6 +381,181 @@ impl Glass {
             v.SetIsVisible(!on)?;
         }
         self.rim.SetIsVisible(!on)
+    }
+
+    /// It follows the shape like the glass does, so it grows along.
+    pub fn notch(&self, n: Option<Notch>) -> Result<()> {
+        if self.notch.borrow().as_ref().map(|x| x.0) == n {
+            return Ok(());
+        }
+        let kids = self.root.Children()?;
+        if let Some((_, v)) = self.notch.take() {
+            kids.Remove(&v)?;
+        }
+        let Some(n) = n else { return Ok(()) };
+        let c = &self.gfx.compositor;
+        let all = self.rim.Size()?;
+        // Everything in here counts from the border, and what is above that is cut off.
+        let below = |from: f32| -> Result<ContainerVisual> {
+            let v = c.CreateContainerVisual()?;
+            v.SetOffset(Vector3 { X: 0.0, Y: n.edge + from, Z: 0.0 })?;
+            v.SetSize(Vector2 { X: all.X, Y: (all.Y - n.edge - from).max(1.0) })?;
+            v.SetClip(&c.CreateInsetClip()?)?;
+            Ok(v)
+        };
+        let glass = |clip: &CompositionGeometricClip| -> Result<ContainerVisual> {
+            let v = c.CreateContainerVisual()?;
+            v.SetSize(all)?;
+            v.SetClip(clip)?;
+            // As large as the screen, which is what the picture of a wallpaper is made for. What is behind right
+            // now would be blurred up to the border only, and that would show. There the bar does it for both.
+            let back = if self.live.get() { None } else { Some(self.backdrop.Brush()?) };
+            for brush in back.into_iter().chain([c.CreateColorBrushWithColor(ui_color(n.tint))?.cast()?]) {
+                let s = c.CreateSpriteVisual()?;
+                s.SetBrush(&brush)?;
+                s.SetOffset(Vector3 { X: 0.0, Y: -n.edge, Z: 0.0 })?;
+                s.SetSize(all)?;
+                v.Children()?.InsertAtTop(&s)?;
+            }
+            Ok(v)
+        };
+        let shape = |g: &CompositionGeometry| -> Result<CompositionSpriteShape> {
+            let s = c.CreateSpriteShapeWithGeometry(g)?;
+            s.SetStrokeBrush(&c.CreateColorBrushWithColor(ui_color(n.line))?)?;
+            s.SetStrokeThickness(1.0)?;
+            Ok(s)
+        };
+        let out = c.CreateContainerVisual()?;
+        let inner = below(0.0)?;
+        inner.Children()?.InsertAtTop(&glass(&c.CreateGeometricClipWithGeometry(&n.body(c, &self.props, 0.0, 0.0)?)?)?)?;
+        out.Children()?.InsertAtTop(&inner)?;
+        // Its line begins where the curves end.
+        let sides = c.CreateShapeVisual()?;
+        sides.SetOffset(Vector3 { X: 0.0, Y: n.edge + n.flare.1, Z: 0.0 })?;
+        sides.SetSize(Vector2 { X: all.X, Y: (all.Y - n.edge - n.flare.1).max(1.0) })?;
+        sides.Shapes()?.Append(&shape(&n.body(c, &self.props, 0.5, n.flare.1)?.cast()?)?)?;
+        out.Children()?.InsertAtTop(&sides)?;
+        // That of the bar is one pixel wide and lies just above its border.
+        const ROOM: f32 = 2.0;
+        let lines = c.CreateShapeVisual()?;
+        lines.SetOffset(Vector3 { X: 0.0, Y: n.edge - ROOM, Z: 0.0 })?;
+        lines.SetSize(Vector2 { X: all.X, Y: n.flare.1 + ROOM })?;
+        for left in [true, false] {
+            let hole = c.CreateGeometricClipWithGeometry(&c.CreatePathGeometryWithPath(&curve(&self.gfx, n.flare, left, false)?)?)?;
+            hole.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector2({}, 0)", n.beside(left, 0.0))))?)?;
+            inner.Children()?.InsertAtTop(&glass(&hole)?)?;
+            let l = shape(&c.CreatePathGeometryWithPath(&curve(&self.gfx, (n.flare.0 + 0.5, n.flare.1 + 0.5), left, true)?)?.cast()?)?;
+            l.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector2({}, {:?})", n.beside(left, 0.5), ROOM - 0.5)))?)?;
+            lines.Shapes()?.Append(&l)?;
+        }
+        out.Children()?.InsertAtTop(&lines)?;
+        kids.InsertAtBottom(&out)?;
+        self.notch.replace(Some((n, out)));
+        Ok(())
+    }
+    /// For the bar it comes out of.
+    pub fn mouth(&self) -> Option<Mouth> {
+        self.notch.borrow().as_ref().map(|(n, _)| Mouth { of: self.props.clone(), n: *n })
+    }
+    /// What is behind, blurred, for the bar and for the notch: one picture, cut out along both. As two of them they
+    /// would each end at the border, and it would be seen there.
+    fn joint(&self, m: &Mouth, lower: f32) -> Result<SpriteVisual> {
+        let c = &self.gfx.compositor;
+        let all = self.rim.Size()?;
+        let white = c.CreateColorBrushWithColor(ui_color(Color::WHITE))?;
+        let filled = |v: &ShapeVisual, g: &CompositionGeometry| -> Result<CompositionSpriteShape> {
+            let s = c.CreateSpriteShapeWithGeometry(g)?;
+            s.SetFillBrush(&white)?;
+            v.Shapes()?.Append(&s)?;
+            Ok(s)
+        };
+        let form = c.CreateContainerVisual()?;
+        form.SetSize(all)?;
+        let bar = c.CreateShapeVisual()?;
+        bar.SetSize(all)?;
+        let g = c.CreateRoundedRectangleGeometry()?;
+        g.StartAnimation(h!("Offset"), &self.expr(h!("Vector2(g.px - g.w * g.ax, g.py - g.h * g.ay)"))?)?;
+        g.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h)"))?)?;
+        g.StartAnimation(h!("CornerRadius"), &self.expr(h!("Vector2(Min(g.r, g.h / 2), Min(g.r, g.h / 2))"))?)?;
+        filled(&bar, &g.cast()?)?;
+        let below = c.CreateShapeVisual()?;
+        below.SetOffset(Vector3 { X: 0.0, Y: m.n.edge, Z: 0.0 })?;
+        below.SetSize(Vector2 { X: all.X, Y: (all.Y - m.n.edge).max(1.0) })?;
+        filled(&below, &m.n.body(c, &m.of, 0.0, 0.0)?.cast()?)?;
+        for left in [true, false] {
+            let s = filled(&below, &c.CreatePathGeometryWithPath(&curve(&self.gfx, m.n.flare, left, false)?)?.cast()?)?;
+            s.StartAnimation(h!("Offset"), &formula(c, &m.of, &format!("Vector2({}, 0)", m.n.beside(left, 0.0)))?)?;
+        }
+        form.Children()?.InsertAtTop(&bar)?;
+        form.Children()?.InsertAtTop(&below)?;
+        let seen = c.CreateVisualSurface()?;
+        seen.SetSourceVisual(&form)?;
+        seen.SetSourceSize(all)?;
+        let mask = c.CreateSurfaceBrushWithSurface(&seen)?;
+        mask.SetStretch(CompositionStretch::None)?;
+        mask.SetHorizontalAlignmentRatio(0.0)?;
+        mask.SetVerticalAlignmentRatio(0.0)?;
+        let source = |n: &HSTRING| CompositionEffectSourceParameter::Create(n)?.cast::<IGraphicsEffectSource>();
+        let fx = Effect::saturation(source(h!("behind"))?, self.life.get());
+        let brush = c.CreateEffectFactory(&Effect::masked(fx.cast()?, source(h!("form"))?))?.CreateBrush()?;
+        brush.SetSourceParameter(h!("behind"), &c.CreateHostBackdropBrush()?)?;
+        brush.SetSourceParameter(h!("form"), &mask)?;
+        let v = c.CreateSpriteVisual()?;
+        v.SetBrush(&brush)?;
+        // Not the whole screen, for that is a lot to blur. With some room, so that its own end is not seen.
+        v.StartAnimation(h!("Size"), &formula(c, &m.of, &format!("Vector2({:?}, Min(Max(g.py + g.h * (1 - g.ay), {lower:?}) + 90, {:?}))", all.X, all.Y))?)?;
+        Ok(v)
+    }
+    /// Leave the lower border open there: `lower` is where it is.
+    pub fn open(&self, m: Option<&Mouth>, lower: f32) -> Result<()> {
+        let mut now = self.opened.borrow_mut();
+        if now.as_ref().map(|o| (&o.0, o.1)) == m.map(|m| (m, lower)) {
+            return Ok(());
+        }
+        if let Some((_, _, more)) = now.take() {
+            self.backdrop.SetOpacity(1.0)?;
+            self.rim.SetClip(None)?;
+            for v in more {
+                self.root.Children()?.Remove(&v)?;
+            }
+        }
+        let Some(m) = m else { return Ok(()) };
+        let c = &self.gfx.compositor;
+        let all = self.rim.Size()?;
+        let from = || formula(c, &m.of, &m.n.beside(true, 0.0));
+        let to = || formula(c, &m.of, &m.n.beside(false, -m.n.flare.0));
+        let line = self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?;
+        let again = || -> Result<ShapeVisual> {
+            let v = c.CreateShapeVisual()?;
+            v.SetSize(all)?;
+            let s = c.CreateSpriteShapeWithGeometry(&line.Geometry()?)?;
+            s.SetStrokeBrush(&line.StrokeBrush()?)?;
+            s.SetStrokeThickness(1.0)?;
+            v.Shapes()?.Append(&s)?;
+            self.root.Children()?.InsertAbove(&v, &self.rim)?;
+            Ok(v)
+        };
+        // To the left of it, to the right, and what is above it.
+        let clip = |v: &ShapeVisual, b: f32| -> Result<RectangleClip> {
+            let k = c.CreateRectangleClipWithSides(0.0, 0.0, all.X, b)?;
+            v.SetClip(&k)?;
+            Ok(k)
+        };
+        let (right, over) = (again()?, again()?);
+        clip(&self.rim, all.Y)?.StartAnimation(h!("Right"), &from()?)?;
+        clip(&right, all.Y)?.StartAnimation(h!("Left"), &to()?)?;
+        let k = clip(&over, lower - 1.5)?;
+        k.StartAnimation(h!("Left"), &from()?)?;
+        k.StartAnimation(h!("Right"), &to()?)?;
+        let mut more: Vec<Visual> = vec![right.cast()?, over.cast()?];
+        if self.live.get() {
+            let v = self.joint(m, lower)?;
+            self.root.Children()?.InsertAbove(&v, &self.shadow)?;
+            self.backdrop.SetOpacity(0.0)?;
+            more.push(v.cast()?);
+        }
+        *now = Some((m.clone(), lower, more));
+        Ok(())
     }
 
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {

@@ -36,7 +36,7 @@ pub struct Coming {
 fn tried() -> bool {
     std::env::var("STYLED_TEST").is_ok_and(|v| v == "zones")
 }
-fn held() -> bool {
+pub fn held() -> bool {
     [VK_LBUTTON, VK_RBUTTON].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
 }
 

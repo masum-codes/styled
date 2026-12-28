@@ -21,11 +21,15 @@ const DRAG: u32 = WM_APP + 2;
 const DROP: u32 = WM_APP + 3;
 const FRAME: u32 = WM_APP + 4;
 const FRAMED: u32 = WM_APP + 5;
+const BANDED: u32 = WM_APP + 6;
+const UNBAND: u32 = WM_APP + 7;
 /// A hurried click moves a little. Only what is held for longer than this is a drag.
 const HELD: u32 = 250;
 
 static THREAD: AtomicU32 = AtomicU32::new(0);
 static POST: Mutex<Option<Post<Click>>> = Mutex::new(None);
+/// Hears where a frame begins on the desktop, and that it is gone.
+static BAND: Mutex<Option<Post<Option<Click>>>> = Mutex::new(None);
 /// One of our menus is open. A right click beside it is about what lies there, and only the hook can keep both
 /// halves of it from Windows: a release alone is enough for Windows to open its menu.
 pub static OPEN: AtomicBool = AtomicBool::new(false);
@@ -48,6 +52,8 @@ enum Button {
 thread_local! {
     static BUTTON: Cell<Button> = const { Cell::new(Button::Up) };
     static COUNT: Cell<u32> = const { Cell::new(0) };
+    /// The left button is down on the desktop: the number of that press, and whether it draws a frame. Windows has it all.
+    static LEFT: Cell<Option<(Click, u32, bool)>> = const { Cell::new(None) };
     /// The key whose press Windows has not seen.
     static KEY: Cell<u32> = const { Cell::new(0) };
 }
@@ -59,6 +65,9 @@ fn is(h: HWND, names: &[&str]) -> bool {
 }
 pub(crate) fn is_folder(root: HWND) -> bool {
     is(root, &["CabinetWClass"])
+}
+fn on_desktop(c: &Click) -> bool {
+    c.root != 0 && is(hwnd(c.root), &["Progman", "WorkerW"])
 }
 /// Is this window a view of files, or the tree beside one?
 fn place(h: HWND) -> Option<Click> {
@@ -176,6 +185,20 @@ fn tell(c: Click) {
         post(c);
     }
 }
+fn band(c: Option<Click>) {
+    if c.is_some_and(|c| !on_desktop(&c)) {
+        return;
+    }
+    let post = BAND.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some(post) = post {
+        post(c);
+    }
+}
+fn look(n: u32, p: POINT) {
+    if let Some(t) = &*LOOK.lock().unwrap_or_else(|e| e.into_inner()) {
+        let _ = t.send((n, p));
+    }
+}
 fn later(m: u32, c: Click) {
     let c = Box::into_raw(Box::new(c));
     unsafe {
@@ -196,11 +219,32 @@ unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         let m = w.0 as u32;
         let held = BUTTON.get();
-        if code != HC_ACTION as i32 || m != WM_RBUTTONDOWN && matches!(held, Button::Up) {
+        if code != HC_ACTION as i32 || !matches!(m, WM_RBUTTONDOWN | WM_LBUTTONDOWN) && matches!(held, Button::Up) && LEFT.get().is_none() {
             return CallNextHookEx(None, code, w, l);
         }
         let e = &*(l.0 as *const MSLLHOOKSTRUCT);
         if e.dwExtraInfo != MARK {
+            match (m, LEFT.get()) {
+                (WM_LBUTTONDOWN, _) => {
+                    let n = COUNT.get().wrapping_add(1).max(1);
+                    LEFT.set(at(e.pt).filter(on_desktop).map(|c| (c, n, false)));
+                    if LEFT.get().is_some() {
+                        COUNT.set(n);
+                        look(n, e.pt);
+                    }
+                }
+                (WM_LBUTTONUP, Some((c, _, drawn))) => {
+                    LEFT.set(None);
+                    if drawn {
+                        later(UNBAND, c);
+                    }
+                }
+                (WM_MOUSEMOVE, Some((c, n, false))) if BARE.load(SeqCst) == n && far(e.pt, &c, 1) => {
+                    LEFT.set(Some((c, n, true)));
+                    later(BANDED, c);
+                }
+                _ => {}
+            }
             match (m, held) {
                 (WM_RBUTTONDOWN, _) => {
                     BUTTON.set(Button::Up);
@@ -209,9 +253,8 @@ unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                         COUNT.set(n);
                         BUTTON.set(Button::Down(c, n, e.time));
                         if c.root != 0 {
-                            if let Some(t) = &*LOOK.lock().unwrap_or_else(|e| e.into_inner()) {
-                                let _ = t.send((n, e.pt));
-                            }
+                            look(n, e.pt);
+
                         }
                         return LRESULT(1);
                     }
@@ -307,11 +350,13 @@ fn looker() -> Sender<(u32, POINT)> {
 
 /// Every right click on the desktop and in File Explorer goes to `post` from now on. The hooks are set again after
 /// `every` milliseconds, because Windows takes them away without a word when the computer is very busy.
-pub fn start(post: Post<Click>, every: u32) {
+/// `frames` hears of every frame on the desktop.
+pub fn start(post: Post<Click>, frames: Post<Option<Click>>, every: u32) {
     let mut p = POST.lock().unwrap_or_else(|e| e.into_inner());
     if p.replace(post).is_some() {
         return;
     }
+    *BAND.lock().unwrap_or_else(|e| e.into_inner()) = Some(frames);
     *LOOK.lock().unwrap_or_else(|e| e.into_inner()) = Some(looker());
     crate::util::thread("right click", move || unsafe {
         let mut m = MSG::default();
@@ -346,12 +391,19 @@ pub fn start(post: Post<Click>, every: u32) {
                     let mut now = POINT::default();
                     let _ = GetCursorPos(&mut now);
                     send(&[(drawer().0, c.x, c.y), (MOUSEEVENTF_MOVE, now.x, now.y)]);
+                    band(Some(*c));
+                }
+                BANDED => band(Some(*Box::from_raw(m.lParam.0 as *mut Click))),
+                UNBAND => {
+                    drop(Box::from_raw(m.lParam.0 as *mut Click));
+                    band(None);
                 }
                 FRAMED => {
                     let c = *Box::from_raw(m.lParam.0 as *mut Click);
                     let mut now = POINT::default();
                     let _ = GetCursorPos(&mut now);
                     send(&[(drawer().1, now.x, now.y)]);
+                    band(None);
                     // The menu is about what was chosen, wherever the pointer is.
                     crate::util::thread("framed", move || {
                         std::thread::sleep(Duration::from_millis(60));
@@ -383,6 +435,8 @@ pub fn start(post: Post<Click>, every: u32) {
             let _ = GetCursorPos(&mut now);
             send(&[(drawer().1, now.x, now.y)]);
         }
+        LEFT.set(None);
+        band(None);
         let _ = UnhookWindowsHookEx(hook);
         if let Ok(k) = keys {
             let _ = UnhookWindowsHookEx(k);

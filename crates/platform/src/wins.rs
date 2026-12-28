@@ -515,6 +515,22 @@ pub fn fullscreen(h: isize) -> Option<isize> {
         is_fullscreen_window(&class(w), style, IsZoomed(w).as_bool(), r, i.rcMonitor).then_some(m.0 as isize)
     }
 }
+/// The monitors of which nothing is to be seen: a window fills them or is maximised there.
+pub fn filled() -> Vec<isize> {
+    unsafe extern "system" fn add(h: HWND, l: LPARAM) -> BOOL {
+        unsafe {
+            let out = &mut *(l.0 as *mut Vec<isize>);
+            let m = if IsWindowVisible(h).as_bool() && IsZoomed(h).as_bool() && !cloaked(h) { Some(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST).0 as isize) } else { fullscreen(id(h)) };
+            out.extend(m);
+            true.into()
+        }
+    }
+    let mut v = vec![];
+    unsafe {
+        let _ = EnumWindows(Some(add), LPARAM(&mut v as *mut _ as isize));
+    }
+    v
+}
 pub fn maximized(h: isize) -> bool {
     unsafe { IsZoomed(hwnd(h)).as_bool() }
 }

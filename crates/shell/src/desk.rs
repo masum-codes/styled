@@ -6,7 +6,17 @@ use crate::overlay::{Panel, Slot};
 use crate::state::*;
 use crate::views::topic;
 use crate::win::{Button, Ev};
+use crate::win;
 use styled_compose::painter::Bitmap;
+use styled_compose::parts::Frame;
+use styled_compose::Gfx;
+use styled_core::{rect, Rect};
+use std::time::Duration;
+use windows::core::{Interface, Result};
+use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
+use windows::UI::Composition::Desktop::DesktopWindowTarget;
+use windows::UI::Composition::SpriteVisual;
+use windows_numerics::{Vector2, Vector3};
 use styled_platform::context::{self, Answer, Click};
 use styled_platform::{rightclick, wins};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -22,13 +32,96 @@ pub fn tried() -> bool {
     std::env::var("STYLED_TEST").is_ok_and(|v| v == "menus")
 }
 
+/// The frame around icons of the desktop. Windows draws one too, but depending on its settings that is only a line of dots,
+/// which this covers. It lies right above the desktop, below every program.
+pub struct Band {
+    from: (i32, i32),
+    m: styled_platform::util::Monitor,
+    scale: f32,
+    show: isize,
+    _target: DesktopWindowTarget,
+    /// The four lines where Windows has its dots, blurred, so that these cannot be seen.
+    edges: [SpriteVisual; 4],
+    frame: Frame,
+}
+impl Band {
+    fn new(gfx: &Gfx, m: &styled_platform::util::Monitor, scale: f32, accent: styled_core::color::Color, c: &Click) -> Result<Band> {
+        let show = win::below(c.root, m.x, m.y, m.w, m.h)?;
+        let make = || {
+            let k = &gfx.compositor;
+            let target = unsafe { k.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(styled_platform::util::hwnd(show), false)? };
+            let root = k.CreateContainerVisual()?;
+            target.SetRoot(&root)?;
+            // As in our own explorer.
+            let frame = Frame::new(gfx, (m.w as f32, m.h as f32), 0.0, accent.alpha(0.22))?;
+            root.Children()?.InsertAtTop(&frame.visual)?;
+            win::see_behind(show);
+            let behind = k.CreateHostBackdropBrush()?;
+            let edge = || -> Result<SpriteVisual> {
+                let v = k.CreateSpriteVisual()?;
+                v.SetBrush(&behind)?;
+                root.Children()?.InsertAtBottom(&v)?;
+                Ok(v)
+            };
+            let edges = [edge()?, edge()?, edge()?, edge()?];
+            Ok(Band { from: (c.x, c.y), m: m.clone(), scale, show, _target: target, edges, frame })
+        };
+        let b = make().inspect_err(|_: &windows::core::Error| win::destroy(show))?;
+        win::above(show, c.root);
+        win::visible(show, true);
+        Ok(b)
+    }
+    fn go(&self, to: (i32, i32)) {
+        let r = spanned((self.from.0 - self.m.x, self.from.1 - self.m.y), (to.0 - self.m.x, to.1 - self.m.y), (self.m.w, self.m.h));
+        let _ = self.frame.go(r, 6.0 * self.scale, None, Duration::ZERO);
+        for (v, e) in self.edges.iter().zip(edges(r)) {
+            let _ = v.SetOffset(Vector3 { X: e.x, Y: e.y, Z: 0.0 }).and_then(|_| v.SetSize(Vector2 { X: e.w, Y: e.h }));
+        }
+    }
+}
+impl Drop for Band {
+    fn drop(&mut self) {
+        win::destroy(self.show);
+    }
+}
+/// The outermost pixels of it: left, right, top and bottom.
+fn edges(r: Rect) -> [Rect; 4] {
+    [rect(r.x, r.y, 1.0, r.h), rect(r.right() - 1.0, r.y, 1.0, r.h), rect(r.x, r.y, r.w, 1.0), rect(r.x, r.bottom() - 1.0, r.w, 1.0)]
+}
+/// From one point to another on a screen of that size.
+fn spanned(a: (i32, i32), b: (i32, i32), size: (i32, i32)) -> Rect {
+    let one = |a: i32, b: i32, end: i32| (a.min(b).clamp(0, end), a.max(b).clamp(0, end));
+    let ((l, r), (t, b)) = (one(a.0, b.0, size.0), one(a.1, b.1, size.1));
+    rect(l as f32, t as f32, (r - l).max(1) as f32, (b - t).max(1) as f32)
+}
+
 impl App {
+    /// A frame begins there, or it is gone.
+    pub fn desk_band(&mut self, c: Option<Click>) {
+        self.band = c.and_then(|c| {
+            let s = self.screens.iter().find(|s| (s.m.x..s.m.x + s.m.w).contains(&c.x) && (s.m.y..s.m.y + s.m.h).contains(&c.y))?;
+            Band::new(&self.gfx, &s.m, s.scale, self.st.pal.accent, &c).ok()
+        });
+        if self.band.is_some() {
+            self.stretch_band();
+        }
+    }
+    pub fn stretch_band(&mut self) {
+        let Some(b) = &self.band else { return };
+        // Whatever becomes of the message that it is over, no frame stays behind.
+        if !crate::arrange::held() {
+            self.band = None;
+            return;
+        }
+        b.go(styled_platform::util::cursor());
+        self.after(Tick::Band, 8);
+    }
     /// Catch the right button on the desktop, or leave it to Windows.
     pub fn take_desk(&self, may: bool) {
         let ours = !self.run.trial && !self.run.hands_off || tried();
         if may && ours && self.st.cfg.general.menus {
             context::ready(&self.link.post(Msg::DeskMenu));
-            rightclick::start(self.link.post(Msg::Desk), if tried() { 250 } else { 10_000 });
+            rightclick::start(self.link.post(Msg::Desk), self.link.post(Msg::DeskBand), if tried() { 250 } else { 10_000 });
         } else {
             rightclick::stop();
             context::stop();
@@ -220,5 +313,18 @@ impl App {
         if let Some(p) = self.screens[n].surface(Slot::Sub).and_then(|s| s.page.order().first().copied()) {
             self.focus_on(n, Slot::Sub, p);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_frame_goes_from_the_press_to_the_pointer() {
+        let s = (1920, 1080);
+        assert_eq!(spanned((100, 200), (300, 260), s), rect(100.0, 200.0, 200.0, 60.0));
+        assert_eq!(spanned((300, 260), (100, 200), s), spanned((100, 200), (300, 260), s), "whichever way it is drawn");
+        assert_eq!(spanned((100, 200), (-500, 4000), s), rect(0.0, 200.0, 100.0, 880.0), "it ends where the screen does");
+        assert_eq!(edges(rect(10.0, 20.0, 30.0, 40.0)).map(|e| (e.x, e.y)), [(10.0, 20.0), (39.0, 20.0), (10.0, 20.0), (10.0, 59.0)]);
     }
 }

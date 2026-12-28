@@ -266,6 +266,7 @@ fn volume_row(f: &mut Flow, st: &State, bar: f32) {
     let of = st.volume_of.clone();
     let v = match &of {
         Some(h) => h.volume,
+        None if st.sound.device.is_empty() => None,
         None => Some(if st.sound.muted { 0.0 } else { st.sound.volume }),
     };
     f.gap(13.0);
@@ -284,7 +285,7 @@ fn volume_row(f: &mut Flow, st: &State, bar: f32) {
         f.gap(10.0);
         f.sized(&percent(v), "100%", 12.0, 600, c.text);
     } else {
-        f.text(tr("Nothing is playing"), 12.0, 600, c.dim);
+        f.text(if st.volume_of.is_some() { tr("Nothing is playing") } else { tr("No speakers or headphones") }, 12.0, 600, c.dim);
     }
     f.gap(13.0);
 }

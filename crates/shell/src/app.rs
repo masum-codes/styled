@@ -67,6 +67,8 @@ pub enum Tick {
     Haul,
     /// Where is the window that another program is moving?
     Drag,
+    /// The frame around icons of the desktop follows the pointer.
+    Band,
     /// Is a window where it was put?
     Settle,
     /// The pointer has left the dynamic island.
@@ -281,6 +283,9 @@ pub struct App {
     pub top_reached: Vec<isize>,
     /// Screens with a window that fills them. If the bar at the top leaves for it, it gets that strip too.
     pub top_free: Vec<isize>,
+    pub band: Option<crate::desk::Band>,
+    /// The process that moves our wallpaper, and which one that is.
+    pub moving: Option<(String, std::process::Child)>,
     /// The main screen has a maximised window on it.
     pub zoomed: bool,
     /// Screens with a maximised window, where only the Windows key brings the hidden bar.
@@ -438,6 +443,8 @@ impl App {
             reached: vec![],
             top_reached: vec![],
             top_free: vec![],
+            band: None,
+            moving: None,
             zoomed: false,
             sealed: vec![],
             revealed: None,
@@ -495,6 +502,7 @@ impl App {
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
         a.refresh_apps();
         a.wallpaper();
+        a.wall(None);
         a.power();
         let now = Instant::now();
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
@@ -619,13 +627,15 @@ impl App {
                 s.vanish(vanished);
             }
         }
-        let under = if self.st.cfg.docked() { self.top_reached.contains(&self.st.main) } else { self.zoomed && self.st.cfg.island.yields };
+        // Attached, it stays when the bar goes, and has its border again.
+        let under = if self.st.cfg.docked() && !self.st.cfg.joined() { self.top_reached.contains(&self.st.main) } else { self.zoomed && self.st.cfg.island.yields };
         self.st.isle_under = under && ![&self.shown.panel, &self.shown.under].into_iter().flatten().any(|p| matches!(p.what, What::Settings(_)));
         for s in &mut self.screens {
             failed |= s.refresh(&self.st, self.motion, &self.shown, dirty).is_err();
         }
         failed |= !self.refresh_board(dirty);
         failed |= !self.refresh_top(dirty);
+        self.open_top();
         // The graphics device can be taken away at any time: a driver update, a crash, sleep.
         if failed && self.gfx.recover() {
             self.restyle();
@@ -787,6 +797,7 @@ impl App {
             }
             Tick::Haul => self.haul(),
             Tick::Drag => self.follow_drag(),
+            Tick::Band => self.stretch_band(),
             Tick::Settle => self.settle_windows(),
             Tick::Look => {
                 self.look_around();
@@ -960,6 +971,7 @@ impl App {
             Ev::Settings(what) => {
                 // SPI_SETDESKWALLPAPER
                 if what == 0x14 {
+                    self.wall_changed();
                     self.wallpaper();
                 }
                 let look = util::system_look();
@@ -1472,6 +1484,7 @@ impl App {
             Msg::Grown(g) => self.grew(g),
             Msg::Desk(c) => self.desk_click(c),
             Msg::DeskMenu(a) => self.desk_menu(a),
+            Msg::DeskBand(c) => self.desk_band(c),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Taken(h)) => self.drag_starts(h),
             Msg::Windows(wins::Change::Dropped(h)) => {
@@ -1687,6 +1700,12 @@ impl App {
                 }
                 self.dirty |= topic::WALL;
             }
+            Msg::WallBefore(p) => {
+                if self.st.cfg.wall.before.is_empty() || !self.st.cfg.wall.picture.is_empty() {
+                    self.set(|c| c.wall.before = p);
+                }
+            }
+            Msg::WallGone => self.set(|c| (c.wall.picture, c.wall.before) = Default::default()),
             Msg::Wallpapers(v) => {
                 st.wallpapers = v;
                 self.dirty |= topic::WALL;
@@ -2151,6 +2170,11 @@ impl App {
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
         self.aside_top();
+        let main = &self.st.main;
+        let here = !self.game && !self.covered.contains(main) && !self.top_reached.contains(main);
+        if std::mem::replace(&mut self.st.top_here, here) != here {
+            self.dirty |= topic::VIEW;
+        }
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
             let full = self.covered.contains(&id);
@@ -3093,6 +3117,9 @@ impl App {
                 self.reserve_top();
             }
         }
+        if was.wall != now.wall {
+            self.wall(Some(&was.wall));
+        }
         if was.widgets != now.widgets {
             if was.widgets.scale != now.widgets.scale {
                 self.board = None;
@@ -3188,6 +3215,8 @@ impl App {
         }
         keys::stop();
         self.take_desk(false);
+        self.band = None;
+        self.wall_rests();
         tray::stop();
         self.screens.clear();
         if !self.run.trial {
@@ -3197,6 +3226,9 @@ impl App {
 
     // For the parts of the program that live in other files.
 
+    pub fn link(&self) -> &Link {
+        &self.link
+    }
     pub fn link_host(&self) -> isize {
         self.host
     }

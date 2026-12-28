@@ -135,6 +135,7 @@ pub struct Desk {
 pub enum Page {
     General,
     Look,
+    Wall,
     Bar,
     Home,
     Widgets,
@@ -149,7 +150,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 14] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Widgets, Page::Windows, Page::Search, Page::Alerts, Page::Keys, Page::Speech, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 15] = [Page::General, Page::Look, Page::Wall, Page::Bar, Page::Home, Page::Widgets, Page::Windows, Page::Search, Page::Alerts, Page::Keys, Page::Speech, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 /// A window that is dragged is over the layouts.
@@ -293,6 +294,7 @@ pub enum Slide {
     Volume,
     TopHeight,
     TopWidth,
+    TopGap,
     Brightness(isize),
     App(String),
     Seek,
@@ -733,6 +735,8 @@ pub struct State {
     pub isle_full: bool,
     /// A maximised window is, and the dynamic island makes way for it.
     pub isle_under: bool,
+    /// The top bar of the main screen has not made way for anything.
+    pub top_here: bool,
     /// Whose volume that is; `None` for that of the computer.
     pub volume_of: Option<os::audio::Heard>,
     pub tray: Vec<os::tray::Icon>,
@@ -873,6 +877,7 @@ impl State {
             isle_open: false,
             isle_full: false,
             isle_under: false,
+            top_here: true,
             volume_of: None,
             tray: vec![],
             weather: None,
@@ -1032,6 +1037,10 @@ impl State {
     /// Whether the volume was changed just now.
     pub fn volume_shows(&self) -> bool {
         self.volume_until.is_some_and(|t| t > Instant::now())
+    }
+    /// The island is one piece with the top bar.
+    pub fn attached(&self) -> bool {
+        self.cfg.joined() && self.top_here
     }
     /// `None` when there is no island.
     pub fn isle(&self) -> Option<Isle> {

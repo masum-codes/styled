@@ -15,6 +15,9 @@ pub const BIG: &str = "big:";
 /// Pictures of GIFs, by their address.
 pub const GIF: &str = "gif:";
 
+/// Our own wallpapers, by name.
+pub const SCENE: &str = "scene:";
+
 /// Slow; runs on a worker thread.
 pub fn load(key: &str) -> Option<Pixels> {
     if let Some(p) = key.strip_prefix("preview:") {
@@ -28,6 +31,9 @@ pub fn load(key: &str) -> Option<Pixels> {
     }
     if let Some(p) = key.strip_prefix("wall:") {
         return image::load(p, 280).ok();
+    }
+    if let Some(s) = key.strip_prefix(SCENE) {
+        return crate::wall::small(s);
     }
     if let Some(p) = key.strip_prefix(FACE) {
         return image::load(p, 128).ok();

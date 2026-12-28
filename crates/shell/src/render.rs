@@ -36,6 +36,18 @@ pub fn run(args: &[String]) -> Result<()> {
         RoInitialize(RO_INIT_SINGLETHREADED)?;
         let _queue = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let has = |f: &str| args.iter().any(|a| a == f);
+        // Our own wallpapers, one file each: `--render wallpapers <folder> [width] [height]`.
+        if args.first().is_some_and(|a| a == "wallpapers") {
+            let size = |n: usize, usual: u32| args.get(n).and_then(|a| a.parse().ok()).unwrap_or(usual);
+            let (w, h) = (size(2, 1920), size(3, 1080));
+            for s in &styled_core::scene::ALL {
+                let since = std::time::Instant::now();
+                let bgra = s.still(w, h);
+                println!("{} {} ms", s.name, since.elapsed().as_millis());
+                styled_platform::image::save_png(&std::path::Path::new(args.get(1).map_or(".", |a| a)).join(format!("{}.png", s.name)), &styled_platform::image::Pixels { w, h, bgra })?;
+            }
+            return Ok(());
+        }
         let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
         styled_core::i18n::set_polish(has("pl"));
         // Texts of a language that is not built in, from a file.
@@ -52,6 +64,7 @@ pub fn run(args: &[String]) -> Result<()> {
         if val("topheight").is_some() {
             st.cfg.top.height = val("topheight").and_then(|h| h.parse().ok()).unwrap_or(32.0);
         }
+        st.cfg.top.gap = val("topgap").and_then(|g| g.parse().ok());
         if has("half") {
             st.cfg.top.width = 0.5;
         }

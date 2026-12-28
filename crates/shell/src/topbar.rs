@@ -102,8 +102,7 @@ impl TopBar {
     }
     fn place(&self, st: &State) -> Rect {
         let w = self.ctx.w * st.cfg.top.width;
-        let y = if st.cfg.top.width < 1.0 { 4.0 / self.zoom } else { 0.0 };
-        rect((self.ctx.w - w) / 2.0, y, w, H)
+        rect((self.ctx.w - w) / 2.0, st.cfg.top.begins() / self.zoom, w, H)
     }
     fn restyle(&mut self, st: &State, motion: Motion, solid: bool, wall: Option<&Rc<Bitmap>>) -> Result<()> {
         let backdrop = match wall {
@@ -257,6 +256,15 @@ impl App {
         let menu = self.shown.menu.as_ref().filter(|p| p.what == What::Menu(Menu::Mark)).map(|p| p.monitor);
         self.tops.iter_mut().all(|t| t.refresh(&self.st, self.motion, menu == Some(t.m.id), dirty).is_ok())
     }
+    /// Its border has a gap where it goes around the island.
+    pub fn open_top(&self) {
+        let isle = self.screens.iter().find_map(|s| s.mouth().map(|m| (s.m.id, m)));
+        for t in &self.tops {
+            let Some(s) = &t.bar else { continue };
+            let m = isle.as_ref().filter(|i| i.0 == t.m.id).map(|i| &i.1);
+            let _ = s.glass.open(m, px(t.place(&self.st), t.scale()).bottom());
+        }
+    }
     pub fn reserve_top(&mut self) {
         // The icons of the desktop begin below it as well, so the strip is given up only while a window fills the screen.
         let may = !self.run.trial || std::env::var("STYLED_TEST").is_ok_and(|v| v == "strip" || v == "zones");
@@ -299,10 +307,7 @@ impl App {
         match *e {
             Ev::Move(..) => t.point(st, motion, Some((x, y))),
             Ev::Leave(_) => t.point(st, motion, None),
-            Ev::Wheel(_, d, ..) if st.cfg.bar.scroll_volume => {
-                let _ = self.to.audio.send(styled_platform::audio::Cmd::Step(if d > 0 { 2 } else { -2 }));
-                self.volume_shown(None);
-            }
+            Ev::Wheel(_, d, ..) => self.turn_volume(d),
             Ev::Press(_, button, ..) => {
                 t.point(st, motion, Some((x, y)));
                 t.shut = marks;

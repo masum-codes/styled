@@ -27,6 +27,8 @@ pub enum Msg {
     /// The right button on the desktop, and what Windows has in the menu for it.
     Desk(os::context::Click),
     DeskMenu(os::context::Answer),
+    /// A frame is drawn around icons of the desktop from there, or no longer.
+    DeskBand(Option<os::context::Click>),
     Key(os::keys::Key),
     Track(Option<os::media::Track>),
     Players(Vec<os::media::Player>),
@@ -101,6 +103,10 @@ pub enum Msg {
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
+    /// The picture that was there before the first of ours.
+    WallBefore(String),
+    /// Somebody else put up another picture.
+    WallGone,
     ChosenIcon(String, String),
     ChosenSound(String),
     /// Colour under the pointer while picking; `true` when it was clicked.

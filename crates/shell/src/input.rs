@@ -702,6 +702,7 @@ impl App {
             }
             Slide::TopHeight => self.set(|c| c.top.height = (styled_core::config::Top::HEIGHT.0 + (styled_core::config::Top::HEIGHT.1 - styled_core::config::Top::HEIGHT.0) * v).round()),
             Slide::TopWidth => self.set(|c| c.top.width = step(styled_core::config::Top::WIDTH, v)),
+            Slide::TopGap => self.set(|c| c.top.gap = Some((styled_core::config::Top::GAP * v).round())),
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
             Slide::Hue(of, i) => {
                 let mut hsv = self.st.hsv(*of);
@@ -737,7 +738,7 @@ impl App {
         }
     }
     pub fn slide_end(&mut self, s: &Slide) {
-        if matches!(s, Slide::TopHeight | Slide::TopWidth) {
+        if matches!(s, Slide::TopHeight | Slide::TopWidth | Slide::TopGap) {
             return self.reserve_top();
         }
         if *s == Slide::Ring {
@@ -851,14 +852,7 @@ impl App {
         }
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
         if bar {
-            // Fine wheels send many small steps.
-            self.turned += delta;
-            let steps = self.turned / 60;
-            if steps != 0 {
-                self.turned -= steps * 60;
-                self.volume(steps);
-            }
-            return;
+            return self.turn_volume(delta);
         }
         let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
             let what = s.what.clone();
@@ -868,8 +862,22 @@ impl App {
         self.point(n, Some((x, y)));
         self.point_clip();
     }
+    /// The wheel was turned over something that stands for the sound. A notch is worth two hundredths.
+    pub fn turn_volume(&mut self, delta: i32) {
+        // Fine wheels send many small steps.
+        self.turned += delta;
+        let steps = self.turned / 60;
+        if steps != 0 {
+            self.turned -= steps * 60;
+            self.volume(steps);
+        }
+    }
     /// Louder or quieter, and show how much.
     pub fn volume(&mut self, steps: i32) {
+        if self.st.sound.device.is_empty() {
+            // There is nothing that could get louder, and that is said.
+            return self.volume_shown(None);
+        }
         let _ = self.to.audio.send(audio::Cmd::Step(steps));
         self.st.sound.volume = (self.st.sound.volume + steps as f32 / 100.0).clamp(0.0, 1.0);
         if steps > 0 {

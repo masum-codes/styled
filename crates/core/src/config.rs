@@ -142,6 +142,7 @@ pub struct Config {
     pub island: Dynamic,
     pub speech: SpeechCfg,
     pub widgets: Widgets,
+    pub wall: Wall,
     pub windows: crate::zones::Windows,
     pub keys: crate::keys::Keys,
 }
@@ -213,6 +214,8 @@ pub struct Top {
     pub height: f32,
     /// How much of the screen it takes, up to 1.
     pub width: f32,
+    /// How far below the edge of the screen it is. None is as usual: at the edge, or a little below it when it floats.
+    pub gap: Option<f32>,
     /// The glass. Without it there are only signs and words.
     pub background: bool,
     /// It leaves when a window reaches it, instead of keeping the windows below it.
@@ -228,8 +231,19 @@ impl Top {
         self.hides || self.hides_full
     }
     pub const HEIGHT: (f32, f32) = (24.0, 56.0);
+    /// Where its upper edge is.
+    pub fn begins(&self) -> f32 {
+        self.gap.unwrap_or(if self.width < 1.0 { 4.0 } else { 0.0 })
+    }
+    /// Back to the usual place and size. What it shows and when it hides stay.
+    pub fn settle(&mut self) {
+        let usual = Self::default();
+        (self.height, self.width, self.gap) = (usual.height, usual.width, usual.gap);
+    }
     pub const WIDTH: (f32, f32) = (0.5, 1.0);
+    pub const GAP: f32 = 40.0;
     fn repair(&mut self) {
+        self.gap = self.gap.filter(|g| g.is_finite()).map(|g| g.clamp(0.0, Self::GAP).round());
         let one = |v: f32, r: (f32, f32), usual: f32| if v.is_finite() { v.clamp(r.0, r.1) } else { usual };
         self.height = one(self.height, Self::HEIGHT, 32.0).round();
         self.width = one(self.width, Self::WIDTH, 1.0);
@@ -239,7 +253,7 @@ impl Top {
 }
 impl Default for Top {
     fn default() -> Self {
-        Self { on: false, height: 32.0, width: 1.0, background: true, hides: false, hides_full: false, items: vec![Piece::App, Piece::Weather, Piece::Wifi, Piece::Sound, Piece::Battery, Piece::Notifications, Piece::Clock] }
+        Self { on: false, height: 32.0, width: 1.0, gap: None, background: true, hides: false, hides_full: false, items: vec![Piece::App, Piece::Weather, Piece::Wifi, Piece::Sound, Piece::Battery, Piece::Notifications, Piece::Clock] }
     }
 }
 impl Config {
@@ -248,6 +262,10 @@ impl Config {
         self.top_height() > 0.0 && self.top.items.contains(&p)
     }
     /// Whether the dynamic island has its place in the middle of the second bar.
+    /// The top bar goes around the island. Without its background there is nothing that could.
+    pub fn joined(&self) -> bool {
+        self.docked() && self.island.attached && self.top.background
+    }
     pub fn docked(&self) -> bool {
         self.island.on && self.top_height() > 0.0
     }
@@ -256,8 +274,10 @@ impl Config {
     }
     /// How much of the screen the second bar needs. The other one may be up there itself; then there is only that.
     pub fn top_height(&self) -> f32 {
-        let gap = if self.top.width < 1.0 { 6.0 } else { 0.0 };
-        if self.top.on && self.bar.edge == Edge::Bottom { self.top.height + gap } else { 0.0 }
+        let from = self.top.begins();
+        // What floats keeps a little distance below as well.
+        let below = if self.top.width < 1.0 || from > 0.0 { 2.0 } else { 0.0 };
+        if self.top.on && self.bar.edge == Edge::Bottom { from + self.top.height + below } else { 0.0 }
     }
 }
 
@@ -337,6 +357,22 @@ pub struct SpeechCfg {
     pub language: String,
 }
 
+/// Our own wallpaper.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Wall {
+    /// Its name in `scene`; empty is the picture Windows has.
+    pub picture: String,
+    pub moves: bool,
+    /// The file that was there before ours, to have it back.
+    pub before: String,
+}
+impl Default for Wall {
+    fn default() -> Self {
+        Wall { picture: String::new(), moves: true, before: String::new() }
+    }
+}
+
 /// The pill at the top of the screen.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -351,6 +387,8 @@ pub struct Dynamic {
     pub hover: bool,
     /// Makes way for a maximised window.
     pub yields: bool,
+    /// One piece with the top bar for as long as that is there: no glass and no border of its own.
+    pub attached: bool,
     /// Where it was put, from 0 (left, top) to 1 (right, bottom); without that in the middle at the top.
     pub place: Option<(f32, f32)>,
     /// How large everything in it is, and how much wider and taller it is than its content asks for.
@@ -386,7 +424,7 @@ impl Dynamic {
 }
 impl Default for Dynamic {
     fn default() -> Self {
-        Self { on: true, always: false, corners: Self::CORNERS_MAX, hover: false, yields: true, place: None, size: 1.0, width: 1.0, height: 1.0, signs: true, pages: true, downloads: true, devices: true, battery: true, locks: true, quiet: true, copied: false, lyrics: false, rounds: false }
+        Self { on: true, always: false, corners: Self::CORNERS_MAX, hover: false, yields: true, attached: false, place: None, size: 1.0, width: 1.0, height: 1.0, signs: true, pages: true, downloads: true, devices: true, battery: true, locks: true, quiet: true, copied: false, lyrics: false, rounds: false }
     }
 }
 
@@ -814,6 +852,7 @@ impl Config {
             island: section(&t, "island"),
             speech: section(&t, "speech"),
             widgets: section(&t, "widgets"),
+            wall: section(&t, "wall"),
             windows: section(&t, "windows"),
             keys: section(&t, "keys"),
         };
@@ -923,8 +962,14 @@ mod tests {
         assert_eq!(c("[top]\non = true").top_height(), 32.0);
         assert!(!c("[top]\non = true").top.leaves() && c("[top]\nhides_full = true").top.leaves(), "always there, unless somebody wants it otherwise");
         assert!(c("[top]\non = true").docked() && !c("").docked() && !c("[top]\non = true\n[island]\non = false").docked());
+        assert!(!c("[top]\non = true").island.attached && c("[top]\non = true\n[island]\nattached = true").island.attached, "only for who wants it");
         assert_eq!(c("[top]\non = true\nheight = 500.0\nwidth = 0.1").top, Top { on: true, height: 56.0, width: 0.5, ..Top::default() });
         assert_eq!(c("[top]\non = true\n[bar]\nedge = \"top\"").top_height(), 0.0, "not two at one edge");
+        assert_eq!((c("[top]\non = true\nwidth = 0.8").top_height(), c("[top]\non = true\nwidth = 0.8\ngap = 0.0").top_height()), (38.0, 34.0));
+        let mut far = c("[top]\non = true\nheight = 40.0\ngap = 900.0\nhides = true");
+        assert_eq!((far.top.gap, far.top_height()), (Some(40.0), 82.0));
+        far.top.settle();
+        assert_eq!((far.top_height(), far.top.hides), (32.0, true), "back at the edge, and the rest stays");
         let c = c("[top]\non = true\nitems = [\"clock\", \"cpu\", \"clock\"]");
         assert_eq!(c.top.items, [Piece::Cpu, Piece::Clock]);
         assert!(c.on_top(Piece::Clock) && c.island_on_top(Island::Cpu) && !c.on_top(Piece::Wifi) && !c.island_on_top(Island::Memory));

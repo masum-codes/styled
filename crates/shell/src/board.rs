@@ -296,7 +296,8 @@ impl App {
         let Some(b) = &mut self.board else { return false };
         let (h, x, y) = match *e {
             Ev::Move(h, x, y) | Ev::Press(h, _, x, y) | Ev::Release(h, _, x, y) => (h, x, y),
-            Ev::Leave(h) | Ev::Wheel(h, ..) => (h, 0, 0),
+            Ev::Wheel(h, _, x, y) => (h, x, y),
+            Ev::Leave(h) => (h, 0, 0),
             Ev::Lost if b.hold != Hold::None && !win::captured() => {
                 self.board_let_go();
                 return true;
@@ -310,9 +311,10 @@ impl App {
         match *e {
             // Over the sound widget it makes things louder or quieter.
             Ev::Wheel(_, d, ..) => {
-                let over = b.hover.and_then(|h| self.st.cfg.widgets.list.iter().find(|c| c.id == h.0));
+                // Where the wheel was turned counts: the pointer may not have moved since the widget came under it.
+                let over = b.hit(x, y).and_then(|h| self.st.cfg.widgets.list.iter().find(|c| c.id == h.0));
                 if over.is_some_and(|c| c.kind == Gadget::Sound) {
-                    let _ = self.to.audio.send(styled_platform::audio::Cmd::Step(if d > 0 { 2 } else { -2 }));
+                    self.turn_volume(d);
                 }
             }
             Ev::Move(..) => self.board_moved(x, y),
