@@ -356,8 +356,7 @@ impl Win {
                 Theme::Auto => sys.dark,
             };
             let windows = sys.accent.map(|c| styled_core::color::readable(rgb(c)));
-            let accent = if look.accent == "windows" { windows } else { Color::parse(&look.accent) };
-            let accent = accent.or(windows).unwrap_or(rgb(0x6ea0ff));
+            let accent = look.accent_in(look.finish, windows, windows.unwrap_or(rgb(0x6ea0ff)));
             // All of one colour, that of the mark.
             let icon_colour = Color::parse(&look.icon).unwrap_or(accent);
             let pal = Palette::new(dark, icon_colour, look.tint).finish(look.finish);

@@ -61,6 +61,10 @@ pub struct Board {
 }
 
 impl Board {
+    /// One of them is on its way.
+    pub fn carries(&self) -> bool {
+        matches!(self.hold, Hold::Move { .. })
+    }
     /// On the same screen as `o`, and as large as everything there.
     fn new(gfx: &Rc<Gfx>, st: &State, o: &Overlay) -> Result<Board> {
         let m = o.m.clone();

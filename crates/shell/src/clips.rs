@@ -99,6 +99,12 @@ impl App {
     pub fn keep(&mut self, k: StashKind) {
         self.keep_as(k, None);
     }
+    /// What we have copied ourselves: the list takes no notice of that.
+    pub fn keep_own(&mut self, t: String) {
+        if self.st.cfg.feeds.clipboard {
+            self.keep(StashKind::Text(t));
+        }
+    }
     fn keep_as(&mut self, k: StashKind, p: Option<Picture>) {
         let gone = self.st.stash.push(k, util::now(), p);
         self.forget_pictures(gone);

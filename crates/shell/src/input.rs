@@ -73,6 +73,12 @@ fn step(r: (f32, f32), v: f32) -> f32 {
 }
 
 impl App {
+    /// Something hangs on the pointer: a part of the bar, a panel, a widget or a window.
+    pub fn carries(&self) -> bool {
+        matches!(self.grab, Grab::App(..) | Grab::Island(_) | Grab::Window | Grab::Place(..) | Grab::Panel(_, _, _, true))
+            || self.drag.as_ref().is_some_and(|d| d.goes())
+            || self.board.as_ref().is_some_and(|b| b.carries())
+    }
     pub fn index(&self, win: isize) -> Option<usize> {
         self.screens.iter().position(|s| s.input == win)
     }
@@ -240,6 +246,7 @@ impl App {
                     let to = crate::layout::search(&self.st, s.ctx, (r.w, r.h));
                     return s.move_pop(&self.st, self.motion, slot, to);
                 }
+                self.grab = Grab::Panel(slot, dx, dy, true);
                 p.from = crate::layout::held(s.ctx, rect(x - dx, y - dy, r.w, r.h));
                 if matches!(p.what, What::Settings(_)) {
                     self.settings_at = Some((s.m.id, p.from));
@@ -729,6 +736,10 @@ impl App {
             Slide::IsleSize => self.set(|c| c.island.size = step(Dynamic::SIZE, v)),
             Slide::IsleWidth => self.set(|c| c.island.width = step(Dynamic::WIDTH, v)),
             Slide::IsleHeight => self.set(|c| c.island.height = step(Dynamic::HEIGHT, v)),
+            Slide::CursorSize => self.set(|c| {
+                let (from, to) = styled_core::config::Pointer::SIZE;
+                c.cursor.size = (from + (to - from) * v).round();
+            }),
             Slide::VolumeCorners => {
                 self.set(|c| c.look.volume_corners = Some((Look::VOLUME_CORNERS_MAX * v).round()));
                 // So that one sees what it does.
@@ -740,6 +751,9 @@ impl App {
     pub fn slide_end(&mut self, s: &Slide) {
         if matches!(s, Slide::TopHeight | Slide::TopWidth | Slide::TopGap) {
             return self.reserve_top();
+        }
+        if *s == Slide::CursorSize {
+            return self.cursors(false);
         }
         if *s == Slide::Ring {
             return self.later(Tick::Ring, 60);

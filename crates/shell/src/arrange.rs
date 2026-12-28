@@ -22,6 +22,8 @@ pub struct Drag {
     filled: bool,
     /// It is really moved, and not made larger or smaller.
     moves: bool,
+    /// Only then are the layouts offered. Otherwise it is about the hand in place of the arrow.
+    panel: bool,
     /// When the button was found released.
     released: Option<Instant>,
 }
@@ -40,6 +42,13 @@ pub fn held() -> bool {
     [VK_LBUTTON, VK_RBUTTON].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
 }
 
+impl Drag {
+    /// On its way, with the button still down.
+    pub fn goes(&self) -> bool {
+        self.moves && self.released.is_none()
+    }
+}
+
 impl App {
     fn offers(&self) -> bool {
         self.st.cfg.windows.panel && (!self.run.hands_off || tried())
@@ -48,14 +57,18 @@ impl App {
     pub fn drag_starts(&mut self, h: isize) {
         self.drag = None;
         // The arrow keys move windows too, but there is no pointer to choose with.
-        if !self.offers() || self.game || !held() || !wins::stretches(h) || wins::fullscreen(h).is_some() && !wins::maximized(h) {
+        let panel = self.offers() && wins::stretches(h);
+        let hand = self.st.cfg.cursor.on && (!self.run.hands_off || std::env::var("STYLED_TEST").is_ok_and(|v| v == "cursors"));
+        if !panel && !hand || self.game || !held() || wins::fullscreen(h).is_some() && !wins::maximized(h) {
             return;
         }
         let Some((was, filled)) = wins::frame(h) else { return };
-        self.forget_seats(h, was);
+        if panel {
+            self.forget_seats(h, was);
+        }
         // An earlier press does not count.
         util::pressed(VK_ESCAPE);
-        self.drag = Some(Drag { win: h, was, filled, moves: false, released: None });
+        self.drag = Some(Drag { win: h, was, filled, moves: false, panel, released: None });
         self.after(Tick::Drag, 30);
     }
     /// While it is on its way: is the panel wanted, and what does the pointer choose there?
@@ -67,7 +80,7 @@ impl App {
         d.released = if held() { None } else { d.released.or(Some(Instant::now())) };
         // Whoever moved it says that it is over. This is for the one who does not.
         let over = d.released.is_some_and(|t| t.elapsed() > Duration::from_secs(1)) || !wins::exists(d.win);
-        let (win, moves) = (d.win, d.moves);
+        let (win, moves) = (d.win, d.moves && d.panel);
         if over || util::pressed(VK_ESCAPE) {
             return self.forget_drag();
         }
@@ -121,7 +134,7 @@ impl App {
             // The pointer may have gone on since the last look.
             self.follow_drag();
             let to = self.st.zone.as_ref().and_then(|z| z.to);
-            let moved = self.drag.as_ref().is_some_and(|d| d.moves);
+            let moved = self.drag.as_ref().is_some_and(|d| d.moves && d.panel);
             self.forget_drag();
             // Pulled out of a split and left somewhere: that split is over.
             if to.is_none() && moved && self.seated.iter().any(|s| s.0 == h) {

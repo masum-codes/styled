@@ -27,6 +27,7 @@ pub fn page(p: Page) -> (char, &'static str) {
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
         Page::Wall => (g::PICTURE, tr("Wallpaper")),
+        Page::Cursor => (g::MOUSE, tr("Cursor")),
         Page::Bar => (g::APPS, tr("Bar")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Widgets => (g::GRID, tr("Widgets")),
@@ -344,6 +345,15 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Right-click menu"), tr("On the desktop and in File Explorer: everything at once, as in Windows 10, in the style of Styled"), cfg.general.menus, |c| c.general.menus ^= true);
         }
         Page::Look => {
+            l.section(tr("Share your look"));
+            l.button(tr("My look as a code"), tr("Style, colours, bars, widgets, cursors and the wallpaper of Styled. Send it to anybody"), tr("Copy"), Act::LookCopy(false));
+            if cfg.wall.picture.is_empty() {
+                l.button(tr("With my own wallpaper"), tr("The picture goes along, a little less sharp. Such a code is very long"), tr("Copy"), Act::LookCopy(true));
+            }
+            l.button(tr("The look of somebody else"), tr("Copy their code, then click here. It works without the internet"), tr("Use it"), Act::LookPaste);
+            if st.look_before {
+                l.button(tr("My look from before"), tr("As it was before you used a code"), tr("Restore"), Act::LookBack);
+            }
             l.section(tr("Style"));
             styles(l);
             if let Some(q) = l.row(tr("Corners"), tr("Drag from square to round"), 290.0) {
@@ -644,6 +654,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Speech => speech(l),
         Page::Wall => walls(l, st),
+        Page::Cursor => cursors(l, st),
         Page::Widgets => gadgets(l, st),
         Page::Windows => layouts(l, st),
         Page::Ai => {
@@ -835,6 +846,108 @@ fn walls(l: &mut List, st: &State) {
         l.button(tr("My own picture"), tr("The one that was there before"), tr("Restore"), Act::Set(Rc::new(|c| c.wall.picture.clear())));
     }
     l.button(tr("Other pictures"), tr("Your own ones and those of Windows"), tr("Choose"), Act::Url("ms-settings:personalization-background".into()));
+}
+fn cursor_name(r: styled_core::cursors::Role) -> &'static str {
+    use styled_core::cursors::Role;
+    match r {
+        Role::Normal => tr("Normal"),
+        Role::Link => tr("Link"),
+        Role::Text => tr("Text"),
+        Role::Loading => tr("Loading"),
+        Role::Working => tr("In the background"),
+        Role::Help => tr("Help"),
+        Role::No => tr("Not allowed"),
+        Role::Move => tr("Move"),
+        Role::Across => tr("Across"),
+        Role::UpDown => tr("Up and down"),
+        Role::Corner => tr("Resize corner"),
+        Role::OtherCorner => tr("Other corner"),
+        Role::Precision => tr("Precision"),
+        Role::Pen => tr("Handwriting"),
+        Role::Alternate => tr("Alternate"),
+        Role::Place => tr("Place"),
+        Role::Person => tr("Person"),
+        Role::Grab => tr("Grabbing"),
+    }
+}
+/// The arrow and the hand in every style, to choose from.
+fn cursor_styles(l: &mut List, st: &State) {
+    use styled_core::cursors::Role as Kind;
+    const HIGH: f32 = 84.0;
+    if !l.fits(tr("Style of the cursors"), &Finish::ALL.map(finish_name).join(" ")) {
+        return;
+    }
+    for row in Finish::ALL.chunks(5) {
+        for (f, a) in row.iter().copied().zip(l.a.cut_top(HIGH).columns(5, 8.0)) {
+            if l.dry {
+                continue;
+            }
+            let c = l.ui.c;
+            let on = st.cfg.cursor.finish == Some(f);
+            let r = rect(a.x, a.y + 4.0, a.w, HIGH - 8.0);
+            l.ui.p.fill(r, ROW_RADIUS, c.card);
+            let look = st.cursor_in(f);
+            for (i, kind) in [Kind::Normal, Kind::Link].into_iter().enumerate() {
+                if let Some(b) = st.icon(&crate::cursor::key(kind, &look)) {
+                    l.ui.p.image(&b, rect(r.cx() - 40.0 + 42.0 * i as f32, r.y + 8.0, 40.0, 40.0), 0.0, 1.0);
+                }
+            }
+            l.ui.center(finish_name(f), rect(r.x, r.bottom() - 24.0, r.w, 18.0), 11.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+            if on {
+                l.ui.p.stroke(r, ROW_RADIUS, 2.0, c.accent);
+            }
+            let s = l.ui.spot(r, finish_name(f), ROW_RADIUS, Act::Set(Rc::new(move |c| c.cursor.finish = Some(f))));
+            (s.role, s.detail) = (Role::Radio(on), tr("Style of the cursors").into());
+        }
+    }
+}
+fn cursors(l: &mut List, st: &State) {
+    use styled_core::cursors::Role;
+    let k = &st.cfg.cursor;
+    l.section(tr("Cursors of Styled"));
+    l.toggle(tr("Glass cursors"), tr("In place of those of Windows, in your style and accent. Turned off, yours come back"), k.on, |c| c.cursor.on ^= true);
+    let now = st.cfg.look.finish;
+    let kinds: [(&str, bool, Change); 2] = [(tr("Like Styled"), k.finish.is_none(), Rc::new(|c| c.cursor.finish = None)), (tr("Own choice"), k.finish.is_some(), Rc::new(move |c| c.cursor.finish = c.cursor.finish.or(Some(now))))];
+    l.pick(tr("Style of the cursors"), tr("Like Styled, they change with its style. Or pick one just for them"), &kinds);
+    if k.finish.is_some() {
+        cursor_styles(l, st);
+    }
+    l.pick(tr("Movement"), tr("Light runs through the arrow, the ring turns, small arrows reach out"), picks!(k.moves, cursor.moves; tr("Animated") => true, tr("Still") => false));
+    if k.moves {
+        l.toggle(tr("Movement of the arrow"), tr("Off, the usual arrow is still while the others move"), k.arrow_moves, |c| c.cursor.arrow_moves ^= true);
+    }
+    l.toggle(tr("See-through"), tr("What is behind shines through the glass. Off, they are solid"), k.clear, |c| c.cursor.clear ^= true);
+    l.pick(tr("Arrow"), "", picks!(k.tail, cursor.tail; tr("With a tail") => true, tr("Without") => false));
+    l.toggle(tr("Border"), tr("The line around them and the bright edge"), k.border, |c| c.cursor.border ^= true);
+    if let Some(q) = l.row(tr("Size of the cursor"), tr("Those of Windows are 32"), 290.0) {
+        let (from, to) = Pointer::SIZE;
+        l.ui.slider(rect(q.right() - 278.0, q.cy() - 15.0, 220.0, 30.0), (k.size - from) / (to - from), None, tr("Size of the cursor"), Slide::CursorSize);
+        l.ui.right(&format!("{} px", k.size as u32), rect(q.right() - 50.0, q.y, 50.0, q.h), 12.5, 400, l.ui.c.text);
+    }
+    if k.size != 32.0 {
+        l.button(tr("Usual size"), "", tr("Reset"), Act::Set(Rc::new(|c| c.cursor.size = 32.0)));
+    }
+    // Not among what was searched for: there it is about rows.
+    if l.words.is_empty() {
+        const HIGH: f32 = 96.0;
+        l.section(tr("How they look"));
+        let look = st.cursor_look();
+        for row in Role::ALL.chunks(6) {
+            for (r, a) in row.iter().zip(l.a.cut_top(HIGH).columns(6, 8.0)) {
+                if l.dry {
+                    continue;
+                }
+                let c = l.ui.c;
+                let p = rect(a.x, a.y + 3.0, a.w, HIGH - 28.0);
+                l.ui.p.fill(p, ROW_RADIUS, c.card);
+                if let Some(b) = st.icon(&crate::cursor::key(*r, &look)) {
+                    l.ui.p.image(&b, p.center(48.0, 48.0), 0.0, 1.0);
+                }
+                l.ui.center(cursor_name(*r), rect(a.x, p.bottom() + 2.0, a.w, 18.0), 11.5, 400, c.dim);
+            }
+        }
+    }
+    l.note(tr("Games and programs that draw a cursor of their own keep it. When Styled ends, yours come back."));
 }
 fn gadgets(l: &mut List, st: &State) {
     use super::cards::{name, size_name, tidy};
@@ -1061,6 +1174,12 @@ fn finish_name(f: Finish) -> &'static str {
         Finish::Frosted => tr("Frosted"),
         Finish::Mica => "Mica",
         Finish::Neon => "Neon",
+        Finish::Aero => "Aero",
+        Finish::Ruby => tr("Ruby"),
+        Finish::Sakura => "Sakura",
+        Finish::Lagoon => tr("Lagoon"),
+        Finish::Ivory => tr("Ivory"),
+        Finish::Terminal => "Terminal",
         Finish::Minimal => tr("Minimal"),
         Finish::Contrast => tr("High contrast"),
     }
@@ -1086,11 +1205,12 @@ fn styles(l: &mut List) {
             ui.p.fill(r, ROW_RADIUS, c.card);
             let mut a = r.inset(7.0, 7.0);
             let scene = a.cut_top(66.0);
-            let (h, _, _) = st.pal.accent.hsl();
+            let (h, _, _) = f.own().unwrap_or(st.pal.accent).hsl();
             let sky = |turn: f32, light: f32| Color::from_hsl(h + turn, 0.6, light);
             ui.p.fill_gradient(scene, 9.0, &[(0.0, sky(-30.0, 0.42)), (0.55, sky(20.0, 0.62)), (1.0, sky(75.0, 0.55))], true);
             let pane = scene.inset(14.0, 11.0);
-            let p = Palette::new(c.dark, st.pal.accent, st.cfg.look.tint).finish(f);
+            let windows = st.look.accent.map(|c| styled_core::color::readable(styled_core::color::rgb(c)));
+            let p = Palette::new(c.dark, st.cfg.look.accent_in(f, windows, st.accent), st.cfg.look.tint).finish(f);
             for i in 1..=5 {
                 let g = i as f32 * 1.4;
                 ui.p.fill(pane.inset(-g, -g).offset(0.0, 1.0), 10.0 + g, p.shadow.alpha(p.shadow.a * 0.07));
@@ -1114,7 +1234,7 @@ fn styles(l: &mut List) {
 
 fn accent(l: &mut List) {
     let choices = ["", "windows", "#7aa2f7", "#a78bfa", "#f472b6", "#fb7185", "#fb923c", "#facc15", "#4ade80", "#2dd4bf"];
-    swatches(l, tr("Accent"), tr("Automatic follows the wallpaper"), &choices, &l.ui.st.cfg.look.accent, |c, v| c.look.accent = v);
+    swatches(l, tr("Accent"), if l.ui.st.cfg.look.finish.own().is_some() { tr("Automatic is the colour of this style") } else { tr("Automatic follows the wallpaper") }, &choices, &l.ui.st.cfg.look.accent, |c, v| c.look.accent = v);
     let choices = ["", Look::ICON, "#14b8a6", "#22c55e", "#facc15", "#f97316", "#ef4444", "#ec4899", "#8b5cf6", "#94a3b8"];
     swatches(l, tr("Colour of the icon"), tr("A takes the accent"), &choices, &l.ui.st.cfg.look.icon, |c, v| c.look.icon = v);
     any_colour(l, Dye::Icon, tr("Colour of the icon"));
@@ -1162,7 +1282,7 @@ fn swatches(l: &mut List, title: &str, sub: &str, choices: &[&'static str], cur:
             _ => "",
         };
         let own = st.look.accent.filter(|_| *hex == "windows").map(|c| styled_core::color::readable(styled_core::color::rgb(c)));
-        let col = own.or(styled_core::color::Color::parse(hex)).unwrap_or(st.accent);
+        let col = own.or(styled_core::color::Color::parse(hex)).or(st.cfg.look.finish.own().filter(|_| title == tr("Accent"))).unwrap_or(st.accent);
         l.ui.p.circle(r.cx(), r.cy(), 10.0, col);
         if !letter.is_empty() {
             l.ui.center(letter, r, 11.0, 600, styled_core::color::rgb(0x101014));

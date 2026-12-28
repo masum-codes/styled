@@ -48,6 +48,40 @@ pub fn run(args: &[String]) -> Result<()> {
             }
             return Ok(());
         }
+        // Every cursor in every style, dark and light, on something light, dark and colourful; or one while it moves.
+        if args.first().is_some_and(|a| a == "cursors") {
+            use styled_core::color::{rgb, Finish};
+            use styled_core::cursors::{draw, Look, Role};
+            let side: u32 = args.iter().find_map(|a| a.strip_prefix("size=")?.parse().ok()).unwrap_or(48);
+            let moving = args.iter().any(|a| a == "moving");
+            let look = |finish: Finish, dark| Look { finish, dark, accent: finish.own().unwrap_or(rgb(0x7aa2f7)), tail: args.iter().any(|a| a == "tail"), border: !args.iter().any(|a| a == "bare"), clear: !args.iter().any(|a| a == "solid") };
+            let rows: Vec<(Look, Option<f32>)> = if moving {
+                (0..12).map(|i| (look([Finish::Smooth, Finish::Mica, Finish::Contrast][i / 4], i % 2 == 0), Some((i % 4) as f32 / 8.0 + 0.06))).collect()
+            } else {
+                [true, false].iter().flat_map(|d| Finish::ALL.map(|f| (look(f, *d), None))).collect()
+            };
+            let (w, h) = (side * Role::ALL.len() as u32, side * rows.len() as u32);
+            let mut bgra = vec![255u8; (w * h * 4) as usize];
+            for (y, (l, t)) in rows.iter().enumerate() {
+                for (x, r) in Role::ALL.iter().enumerate() {
+                    for (i, p) in draw(*r, l, side, *t).chunks_exact(4).enumerate() {
+                        let (px, py) = (x as u32 * side + i as u32 % side, y as u32 * side + i as u32 / side);
+                        let under = match if args.iter().any(|a| a == "plain") { 1 - (y >= Finish::ALL.len()) as u32 } else { px * 3 / w } {
+                            0 => [248, 244, 243],
+                            1 => [29, 22, 20],
+                            _ => if (px + py) % 14 < 5 { [250, 170, 220] } else { [(px % 256) as u8, 90, 230] },
+                        };
+                        let at = ((py * w + px) * 4) as usize;
+                        for c in 0..3 {
+                            bgra[at + c] = (p[c] as u32 + under[c] as u32 * (255 - p[3] as u32) / 255).min(255) as u8;
+                        }
+                    }
+                }
+            }
+            let to = args.get(1).map_or("cursors.png", |a| a);
+            styled_platform::image::save_png(std::path::Path::new(to), &styled_platform::image::Pixels { w, h, bgra })?;
+            return Ok(());
+        }
         let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
         styled_core::i18n::set_polish(has("pl"));
         // Texts of a language that is not built in, from a file.
@@ -78,7 +112,22 @@ pub fn run(args: &[String]) -> Result<()> {
         if let Some(t) = val("tint").and_then(|t| t.parse().ok()) {
             st.pal = Palette::new(!has("light"), st.accent, t);
         }
+        if let (None, Some(own)) = (val("accent"), look.finish.own()) {
+            st.pal = Palette::new(!has("light"), own, val("tint").and_then(|t| t.parse().ok()).unwrap_or(st.cfg.look.tint));
+        }
         st.pal = st.pal.finish(look.finish);
+        // The look of somebody else, from a file with their code.
+        if let Some(s) = val("code").and_then(|f| styled_core::share::read(&std::fs::read_to_string(f).ok()?).ok()) {
+            s.put(&mut st.cfg);
+            let l = &st.cfg.look;
+            st.pal = Palette::new(l.theme != styled_core::config::Theme::Light, l.accent_in(l.finish, None, st.accent), l.tint).finish(l.finish);
+            st.look_before = true;
+        }
+        st.cfg.cursor.on = has("cursor");
+        st.cfg.cursor.clear = !has("solid");
+        if let Some(f) = val("cursor") {
+            st.cfg.cursor.finish = Config::parse(&format!("[cursor]\nfinish = \"{f}\"")).cursor.finish;
+        }
         // Connected to Claude, but nobody has signed in.
         if has("waiting") {
             st.accounts = vec![styled_core::usage::waiting()];
@@ -86,6 +135,15 @@ pub fn run(args: &[String]) -> Result<()> {
             st.found.claude = crate::accounts::Access::SignedOut;
         }
         let name = args.first().map_or("bar", |s| s.as_str());
+        // `look-code out.txt [style=ruby] [picture=photo.jpg]`: the look as others get it, and the picture back out of it.
+        if name == "look-code" {
+            let p = val("picture").and_then(crate::looks::packed);
+            let code = styled_core::share::write(&st.cfg, None, p.as_deref());
+            let back = styled_core::share::read(&code).ok().and_then(|s| crate::looks::unpacked(&s.picture?));
+            let _ = std::fs::write(args.get(1).map_or("look.txt", |a| a), code);
+            println!("{}", back.unwrap_or_default());
+            return Ok(());
+        }
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
             let names: Vec<_> = args[2.min(args.len())..].iter().filter(|a| *a != "light" && *a != "pl" && !a.contains('=')).collect();

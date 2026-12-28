@@ -6,6 +6,7 @@ mod arrange;
 mod before;
 mod board;
 mod clips;
+mod cursor;
 mod desk;
 mod dictate;
 mod drop;
@@ -32,6 +33,7 @@ mod ui;
 mod uia;
 mod update;
 mod views;
+mod looks;
 mod wall;
 mod win;
 
@@ -111,6 +113,7 @@ fn main() {
             std::process::exit(!done as i32)
         }
         "--restore" => {
+            cursor::give_back();
             styled_platform::wins::stir_all();
             taskbar::restore()
         }

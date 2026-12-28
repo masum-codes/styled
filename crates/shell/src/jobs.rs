@@ -105,6 +105,10 @@ pub enum Msg {
     Wallpapers(Vec<String>),
     /// The picture that was there before the first of ours.
     WallBefore(String),
+    /// The code of our look, once the picture is in it.
+    Look(Option<String>),
+    /// The wallpaper that came with the look of somebody else.
+    LookPicture(String),
     /// Somebody else put up another picture.
     WallGone,
     /// Ours is painted, so its colours can be looked at.

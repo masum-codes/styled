@@ -29,7 +29,7 @@ use windows_numerics::{Vector2, Vector3};
 
 pub const MOVING: &str = "--wall";
 /// What is kept as the picture from before if that was a plain colour.
-const NONE: &str = "-";
+pub const NONE: &str = "-";
 /// Behind the name of one that does not move.
 const STILL: &str = "=";
 /// Wallpaper Engine puts its own back by itself. Nobody has chosen another one then.
@@ -44,7 +44,7 @@ fn ours(path: &str) -> bool {
     path.to_lowercase().starts_with(&folder().to_string_lossy().to_lowercase())
 }
 /// Beside the Styled that is in use, to see whether it moves. The picture of the desktop stays what it is.
-fn tried() -> bool {
+pub fn tried() -> bool {
     std::env::var_os("STYLED_TEST").is_some()
 }
 
@@ -127,7 +127,7 @@ fn lock(link: &Link, s: Option<&'static Scene>, keep: bool) {
     });
 }
 /// The picture that is there now, as a file that stays; `None` if it is one of ours.
-fn before(m: &Monitor) -> Option<String> {
+pub fn before(m: &Monitor) -> Option<String> {
     match wallpaper::current(m.x + m.w / 2, m.y + m.h / 2) {
         wallpaper::Picture::Colour(..) => Some(NONE.into()),
         wallpaper::Picture::File(f) if ours(&f) => None,
@@ -147,7 +147,7 @@ impl App {
         let now = self.st.cfg.wall.clone();
         if let Some(was) = was.filter(|w| w.picture != now.picture && !tried()) {
             match scene::find(&now.picture) {
-                Some(s) => put(self.link(), s, was.picture.is_empty()),
+                Some(s) => put(self.link(), s, was.picture.is_empty() && was.before == now.before),
                 None if !now.before.is_empty() => {
                     WISH.fetch_add(1, Relaxed);
                     util::thread("wallpaper from before", move || {

@@ -517,6 +517,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED if main => {
                 with(|w| w.relook());
             }
+            _ if main && m == crate::win::look_message() && m != 0 => {
+                with(|w| w.reread());
+                return zero;
+            }
             WM_TIMER => {
                 with(|w| w.time());
                 return zero;
@@ -763,11 +767,8 @@ impl Win {
             Theme::Light => false,
             Theme::Auto => sys.dark,
         };
-        let accent = match cfg.look.accent.as_str() {
-            "windows" => sys.accent.map(|c| styled_core::color::readable(styled_core::color::rgb(c))),
-            c => Color::parse(c),
-        };
-        let accent = accent.unwrap_or(self.st.accent);
+        let windows = sys.accent.map(|c| styled_core::color::readable(styled_core::color::rgb(c)));
+        let accent = cfg.look.accent_in(cfg.look.finish, windows, self.st.accent);
         self.motion = Motion {
             style: if cfg.look.style == MotionStyle::Calm { Style::Calm } else { Style::Springy },
             speed: match cfg.look.speed {
@@ -833,6 +834,19 @@ impl Win {
         for s in [&mut self.page, &mut self.bar, &mut self.look].into_iter().flatten().chain(self.note.as_mut().map(|n| &mut n.1)) {
             f(&cx, s);
         }
+    }
+    /// The settings, if they were written since.
+    fn reread(&mut self) {
+        let m = modified();
+        if m == self.config {
+            return;
+        }
+        self.config = m;
+        self.st.cfg = Config::load(&crate::app::file("config.toml"));
+        self.gfx.shared.set_family(&self.st.cfg.look.font);
+        self.scale = unsafe { GetDpiForWindow(hwnd(self.h)) } as f32 / 96.0 * self.st.cfg.general.size.factor();
+        self.colours();
+        self.wallpaper();
     }
     fn relook(&mut self) {
         self.st.look = util::system_look();
@@ -1058,15 +1072,7 @@ impl Win {
                     self.read_devices();
                 }
                 Tick::Config => {
-                    let m = modified();
-                    if m != self.config {
-                        self.config = m;
-                        self.st.cfg = Config::load(&crate::app::file("config.toml"));
-                        self.gfx.shared.set_family(&self.st.cfg.look.font);
-                        self.scale = unsafe { GetDpiForWindow(hwnd(self.h)) } as f32 / 96.0 * self.st.cfg.general.size.factor();
-                        self.colours();
-                        self.wallpaper();
-                    }
+                    self.reread();
                     // Disks fill up.
                     if self.files {
                         self.read_drives();

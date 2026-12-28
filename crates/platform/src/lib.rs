@@ -12,6 +12,7 @@ pub mod caught;
 pub mod chime;
 pub mod clipboard;
 pub mod context;
+pub mod cursors;
 pub mod files;
 pub mod coming;
 pub mod compat;

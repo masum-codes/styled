@@ -136,6 +136,7 @@ pub enum Page {
     General,
     Look,
     Wall,
+    Cursor,
     Bar,
     Home,
     Widgets,
@@ -150,7 +151,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 15] = [Page::General, Page::Look, Page::Wall, Page::Bar, Page::Home, Page::Widgets, Page::Windows, Page::Search, Page::Alerts, Page::Keys, Page::Speech, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 16] = [Page::General, Page::Look, Page::Wall, Page::Cursor, Page::Bar, Page::Home, Page::Widgets, Page::Windows, Page::Search, Page::Alerts, Page::Keys, Page::Speech, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 /// A window that is dragged is over the layouts.
@@ -302,6 +303,7 @@ pub enum Slide {
     Corners,
     VolumeCorners,
     IslandCorners,
+    CursorSize,
     /// How loud the sounds for notifications are.
     Ring,
     BarX,
@@ -432,6 +434,10 @@ pub enum Act {
     /// This ring of the computer gets the colour.
     PickRing(usize),
     ChooseSound,
+    /// The code of the look, with the picture on the desktop or without it.
+    LookCopy(bool),
+    LookPaste,
+    LookBack,
     NotesClear,
     CopyCode,
     Day(Date),
@@ -726,6 +732,8 @@ pub struct State {
     pub volume_until: Option<Instant>,
     /// The bar and the dynamic island are being arranged with the pointer.
     pub moving: bool,
+    /// There is a look of one's own to go back to.
+    pub look_before: bool,
     /// The shortcut whose new keys are waited for, and what was wrong with those pressed last.
     pub choosing: Option<Shortcut>,
     pub refused: Option<(Shortcut, String)>,
@@ -878,6 +886,7 @@ impl State {
             put_away: None,
             volume_until: None,
             moving: false,
+            look_before: false,
             choosing: None,
             refused: None,
             isle_open: false,

@@ -148,6 +148,36 @@ pub fn save_png(path: &std::path::Path, p: &Pixels) -> Result<()> {
     }
 }
 
+/// Without what is transparent. `quality`: up to 1.
+pub fn save_jpeg(path: &std::path::Path, p: &Pixels, quality: f32) -> Result<()> {
+    use windows::Win32::System::Com::StructuredStorage::{IPropertyBag2, PROPBAG2};
+    unsafe {
+        let f = wic()?;
+        let bmp = f.CreateBitmapFromMemory(p.w, p.h, &GUID_WICPixelFormat32bppBGR, p.w * 4, &p.bgra)?;
+        let c = f.CreateFormatConverter()?;
+        c.Initialize(&bmp, &GUID_WICPixelFormat24bppBGR, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
+        let s = f.CreateStream()?;
+        s.InitializeFromFilename(&HSTRING::from(path.as_os_str()), GENERIC_WRITE.0)?;
+        let e = f.CreateEncoder(&GUID_ContainerFormatJpeg, std::ptr::null())?;
+        e.Initialize(&s, WICBitmapEncoderNoCache)?;
+        let (mut fr, mut how) = (None, None::<IPropertyBag2>);
+        e.CreateNewFrame(&mut fr, &mut how)?;
+        let fr = fr.ok_or(Error::from(E_FAIL))?;
+        if let Some(h) = &how {
+            let mut name: Vec<u16> = "ImageQuality\0".encode_utf16().collect();
+            let which = PROPBAG2 { pstrName: PWSTR(name.as_mut_ptr()), ..Default::default() };
+            h.Write(1, &which, &windows::Win32::System::Variant::VARIANT::from(quality))?;
+        }
+        fr.Initialize(how.as_ref())?;
+        fr.SetSize(p.w, p.h)?;
+        let mut fmt = GUID_WICPixelFormat24bppBGR;
+        fr.SetPixelFormat(&mut fmt)?;
+        fr.WriteSource(&c, std::ptr::null())?;
+        fr.Commit()?;
+        e.Commit()
+    }
+}
+
 /// Pixels of a GDI bitmap. Frees nothing.
 pub fn from_hbitmap(b: HBITMAP) -> Option<Pixels> {
     unsafe {

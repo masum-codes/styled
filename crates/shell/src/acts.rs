@@ -301,6 +301,9 @@ impl App {
                 self.set(|c| (c.alerts.tune, c.alerts.sound) = (t.into(), true));
                 self.ring_out();
             }
+            Act::LookCopy(picture) => self.look_copy(picture),
+            Act::LookPaste => self.look_paste(),
+            Act::LookBack => self.look_back(),
             Act::ChooseSound => jobs::choose_sound(&self.link),
             Act::ShotLook => {
                 self.st.toast = None;
@@ -470,6 +473,7 @@ impl App {
                 if self.copy(&t) {
                     self.close(true);
                     self.say(tr("Copied"), &t);
+                    self.keep_own(t);
                 }
             }
             Act::Town(t) => {

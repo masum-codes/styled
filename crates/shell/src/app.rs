@@ -390,6 +390,7 @@ impl App {
         st.emoji_used = store::load(&file("emoji.json"));
         st.battery = power::battery();
         st.autostart = crate::install::autostart();
+        st.look_before = crate::looks::has_before();
         st.installed = crate::install::installed();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound), link.post(Msg::Heard)),
@@ -608,6 +609,7 @@ impl App {
 
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
+        crate::cursor::hold(self.carries());
         if self.dirty != 0 {
             self.aside();
             let dirty = std::mem::take(&mut self.dirty);
@@ -946,7 +948,10 @@ impl App {
             Tick::Clean => crate::update::clean(),
             Tick::Save => self.save(),
             Tick::Restyle => self.restyle(),
-            Tick::Display => self.rebuild(),
+            Tick::Display => {
+                self.rebuild();
+                self.cursors(false);
+            }
             Tick::Trim => {
                 if self.shown.panel.is_none() {
                     self.thin_out();
@@ -999,6 +1004,10 @@ impl App {
                 if what == 0x14 {
                     self.wall_changed();
                     self.wallpaper();
+                }
+                // SPI_SETCURSORS, and the size of them in the settings of Windows.
+                if matches!(what, 0x57 | 0x2029) && self.st.cfg.cursor.on {
+                    self.cursors(true);
                 }
                 let look = util::system_look();
                 if look != self.st.look {
@@ -1776,6 +1785,8 @@ impl App {
                     self.set(|c| c.wall.before = p);
                 }
             }
+            Msg::Look(t) => self.look_ready(t),
+            Msg::LookPicture(f) => self.look_picture(f),
             Msg::WallThere => self.wallpaper(),
             Msg::Beneath(c) => {
                 if self.over_window() {
@@ -1806,11 +1817,8 @@ impl App {
             Theme::Light => false,
             Theme::Auto => sys.dark,
         };
-        let accent = match cfg.look.accent.as_str() {
-            "windows" => sys.accent.map(|c| styled_core::color::readable(styled_core::color::rgb(c))),
-            c => Color::parse(c),
-        };
-        let accent = accent.unwrap_or(self.st.accent);
+        let windows = sys.accent.map(|c| styled_core::color::readable(styled_core::color::rgb(c)));
+        let accent = cfg.look.accent_in(cfg.look.finish, windows, self.st.accent);
         self.motion = Motion {
             style: if cfg.look.style == MotionStyle::Calm { Style::Calm } else { Style::Springy },
             speed: match cfg.look.speed {
@@ -1824,6 +1832,7 @@ impl App {
         self.st.plain_shadow = pal.shadow;
         self.st.pal = self.st.ground.map_or(pal, |g| pal.over(g));
         self.gfx.air.set(self.st.ground.map_or(Color::BLACK, Palette::black_over));
+        self.cursors(false);
     }
     /// Without transparency in Windows there is nothing to blur.
     pub fn solid(&self) -> bool {
@@ -3165,7 +3174,9 @@ impl App {
             return;
         }
         self.unsaved.config = true;
-        self.after(Tick::Save, 400);
+        // Folder windows are programs of their own and read it from the file: they change together with the rest.
+        let kind = |c: &Config| (c.look.finish, c.look.theme, c.look.accent.clone(), c.look.glass);
+        self.after(Tick::Save, if kind(&was) == kind(&now) { 400 } else { 20 });
         if !now.general.on {
             // Those who start it by hand want it on, Windows must not decide that. An older entry does not say so.
             if !self.run.trial && !self.run.hands_off && self.st.autostart {
@@ -3248,6 +3259,10 @@ impl App {
                 self.reserve_top();
             }
         }
+        // A slider is let go first.
+        if was.cursor != now.cursor && !matches!(self.grab, crate::input::Grab::Slide(..)) {
+            self.cursors(false);
+        }
         if was.wall != now.wall {
             self.wall(Some(&was.wall));
         }
@@ -3300,6 +3315,7 @@ impl App {
         let mut ok = true;
         if u.config {
             ok &= st.cfg.save(&file("config.toml")).is_ok();
+            crate::win::tell_look();
         }
         if u.todos {
             ok &= store::save(&file("todos.json"), &st.todos).is_ok();
@@ -3348,6 +3364,7 @@ impl App {
         self.take_desk(false);
         self.band = None;
         self.wall_rests();
+        self.cursors_leave();
         tray::stop();
         self.screens.clear();
         if !self.run.trial {

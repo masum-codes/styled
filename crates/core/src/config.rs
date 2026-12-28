@@ -143,6 +143,7 @@ pub struct Config {
     pub speech: SpeechCfg,
     pub widgets: Widgets,
     pub wall: Wall,
+    pub cursor: Pointer,
     pub windows: crate::zones::Windows,
     pub keys: crate::keys::Keys,
 }
@@ -375,6 +376,34 @@ impl Default for Wall {
     }
 }
 
+/// Our own cursors.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pointer {
+    pub on: bool,
+    pub moves: bool,
+    /// The usual arrow moves with the others.
+    pub arrow_moves: bool,
+    /// What is behind shines through.
+    pub clear: bool,
+    /// The arrow has a tail, like the one of Windows. Under another name than before they were drawn anew, without one.
+    #[serde(rename = "tailed")]
+    pub tail: bool,
+    pub border: bool,
+    /// A style of their own; without one they follow that of Styled.
+    pub finish: Option<Finish>,
+    /// How wide the picture is, in pixels of a screen that is not scaled. Those of Windows are 32.
+    pub size: f32,
+}
+impl Pointer {
+    pub const SIZE: (f32, f32) = (24.0, 96.0);
+}
+impl Default for Pointer {
+    fn default() -> Self {
+        Pointer { on: false, moves: true, arrow_moves: true, clear: true, tail: false, border: true, finish: None, size: 32.0 }
+    }
+}
+
 /// The pill at the top of the screen.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -509,6 +538,14 @@ impl Look {
             Animate::LikeWindows => windows,
             Animate::Never => false,
         }
+    }
+    /// The accent in a style: the one that was chosen, or else that of the style, or else that of the wallpaper.
+    pub fn accent_in(&self, f: Finish, windows: Option<Color>, wallpaper: Color) -> Color {
+        let chosen = match self.accent.as_str() {
+            "windows" => windows,
+            c => Color::parse(c),
+        };
+        chosen.or(f.own()).unwrap_or(wallpaper)
     }
     /// The blue of the icon.
     pub const ICON: &'static str = "#1fa0f5";
@@ -855,6 +892,7 @@ impl Config {
             speech: section(&t, "speech"),
             widgets: section(&t, "widgets"),
             wall: section(&t, "wall"),
+            cursor: section(&t, "cursor"),
             windows: section(&t, "windows"),
             keys: section(&t, "keys"),
         };
@@ -901,6 +939,7 @@ impl Config {
         self.look.corners = if self.look.corners.is_finite() { self.look.corners.clamp(0.0, Look::CORNERS_MAX).round() } else { Look::CORNERS };
         self.look.volume_corners = self.look.volume_corners.filter(|c| c.is_finite()).map(|c| c.clamp(0.0, Look::VOLUME_CORNERS_MAX).round());
         self.island.corners = if self.island.corners.is_finite() { self.island.corners.clamp(0.0, Dynamic::CORNERS_MAX).round() } else { Dynamic::CORNERS_MAX };
+        self.cursor.size = if self.cursor.size.is_finite() { self.cursor.size.clamp(Pointer::SIZE.0, Pointer::SIZE.1).round() } else { 32.0 };
         let within = |v: f32, r: (f32, f32)| if v.is_finite() { v.clamp(r.0, r.1) } else { 1.0 };
         self.island.size = within(self.island.size, Dynamic::SIZE);
         self.island.width = within(self.island.width, Dynamic::WIDTH);
@@ -1123,6 +1162,16 @@ mod tests {
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
         let odd = Config::parse("[look]\nfinish = \"velvet\"\ncorners = 999.0\n").look;
         assert_eq!((odd.finish, odd.corners), (Finish::Smooth, Look::CORNERS_MAX));
+        // Whose accent it is.
+        let (win, wall) = (Color::parse("#112233"), Color::WHITE);
+        let accent = |s: &str, f| Config::parse(&format!("[look]\naccent = \"{s}\"\n")).look.accent_in(f, win, wall);
+        assert_eq!((accent("", Finish::Smooth), Some(accent("", Finish::Ruby))), (wall, Finish::Ruby.own()));
+        assert_eq!((Some(accent("windows", Finish::Ruby)), Some(accent("#445566", Finish::Ruby))), (win, Color::parse("#445566")));
+        // The cursors follow the style until they have one.
+        let mut c = Config::parse("[cursor]\nfinish = \"lagoon\"\n");
+        assert_eq!((c.cursor.finish, Config::default().cursor.finish), (Some(Finish::Lagoon), None));
+        c.cursor.finish = None;
+        assert_eq!(Config::parse(&toml::to_string(&c).unwrap()).cursor.finish, None);
         // The volume follows the rest until it has corners of its own.
         let volume = |s: &str| Config::parse(&format!("[look]\n{s}")).look.volume_radius();
         assert_eq!((volume("corners = 11.0"), volume("corners = 30.0")), (11.0, Look::VOLUME_CORNERS_MAX));

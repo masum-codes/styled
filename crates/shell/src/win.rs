@@ -113,6 +113,17 @@ pub fn call_message() -> u32 {
     unsafe { RegisterWindowMessageW(w!("StyledShellCall")) }
 }
 
+/// Says that the settings were written: whoever draws in our style reads them again.
+pub fn look_message() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| unsafe { RegisterWindowMessageW(w!("StyledLook")) })
+}
+pub fn tell_look() {
+    unsafe {
+        let _ = PostMessageW(Some(HWND_BROADCAST), look_message(), WPARAM(0), LPARAM(0));
+    }
+}
+
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         let me = id(h);

@@ -140,13 +140,58 @@ pub enum Finish {
     Frosted,
     Mica,
     Neon,
+    Aero,
+    Ruby,
+    Sakura,
+    Lagoon,
+    Ivory,
+    Terminal,
     Minimal,
     Contrast,
 }
 
 impl Finish {
-    pub const ALL: [Finish; 9] =
-        [Finish::Smooth, Finish::FluentGlass, Finish::LiquidGlass, Finish::IosGlass, Finish::Frosted, Finish::Mica, Finish::Neon, Finish::Minimal, Finish::Contrast];
+    pub const ALL: [Finish; 15] = [
+        Finish::Smooth,
+        Finish::FluentGlass,
+        Finish::LiquidGlass,
+        Finish::IosGlass,
+        Finish::Frosted,
+        Finish::Mica,
+        Finish::Neon,
+        Finish::Aero,
+        Finish::Ruby,
+        Finish::Sakura,
+        Finish::Lagoon,
+        Finish::Ivory,
+        Finish::Terminal,
+        Finish::Minimal,
+        Finish::Contrast,
+    ];
+    /// The accent that belongs to a style with colours of its own.
+    pub fn own(self) -> Option<Color> {
+        Some(rgb(match self {
+            Finish::Aero => 0x5cb6f2,
+            Finish::Ruby => 0xf25a76,
+            Finish::Sakura => 0xf07cb0,
+            Finish::Lagoon => 0x34cdbd,
+            Finish::Ivory => 0xd3a64f,
+            Finish::Terminal => 0x52d681,
+            _ => return None,
+        }))
+    }
+    /// Its glass goes from one hue to another, this vivid.
+    pub fn hues(self) -> Option<(f32, f32, f32)> {
+        Some(match self {
+            Finish::Aero => (204.0, 216.0, 0.50),
+            Finish::Ruby => (350.0, 340.0, 0.62),
+            Finish::Sakura => (334.0, 276.0, 0.34),
+            Finish::Lagoon => (170.0, 212.0, 0.58),
+            Finish::Ivory => (43.0, 32.0, 0.20),
+            Finish::Terminal => (140.0, 150.0, 0.30),
+            _ => return None,
+        })
+    }
     /// Whether anything shines through, so that the strength of the tint matters.
     pub fn clear(self) -> bool {
         !matches!(self, Finish::Minimal | Finish::Contrast)
@@ -325,6 +370,44 @@ impl Palette {
                 self.line = self.accent.alpha(0.24);
                 self.shadow = self.accent.alpha(by(0.8, 0.5));
             }
+            // Those with colours of their own, whatever the wallpaper is.
+            Finish::Aero | Finish::Ruby | Finish::Sakura | Finish::Lagoon | Finish::Ivory | Finish::Terminal => {
+                let (from, to, vivid) = f.hues().unwrap_or_default();
+                let tones = |up: f32, down: f32| (Color::from_hsl(from, vivid, up), Color::from_hsl(to, vivid, down));
+                let (a, b) = match f {
+                    Finish::Aero => tones(by(0.21, 0.94), by(0.10, 0.87)),
+                    Finish::Terminal => tones(by(0.035, 0.96), by(0.022, 0.93)),
+                    Finish::Ivory => tones(by(0.13, 0.955), by(0.075, 0.90)),
+                    _ => tones(by(0.155, 0.96), by(0.075, 0.91)),
+                };
+                let body = match f {
+                    Finish::Aero => 0.78,
+                    Finish::Terminal => 1.12,
+                    _ => 1.0,
+                };
+                self.tint = (a.alpha((top * body).min(0.96)), b.alpha((low * body).min(0.97)));
+                (self.sheen, self.saturation) = match f {
+                    Finish::Aero => (by(0.20, 0.42), 1.6),
+                    Finish::Terminal => (0.0, 0.8),
+                    Finish::Ruby => (by(0.08, 0.20), 1.5),
+                    _ => (by(0.05, 0.16), 1.45),
+                };
+                // The edge is lit in the colour of the style.
+                let lit = self.accent.mix(Color::WHITE, by(0.45, 0.7));
+                (self.rim, self.rim_low) = match f {
+                    Finish::Aero => (Color::WHITE.alpha(by(0.50, 0.95)), lit.alpha(by(0.26, 0.6))),
+                    Finish::Terminal => (self.accent.alpha(0.55), self.accent.alpha(0.28)),
+                    Finish::Ivory => (self.accent.alpha(0.50), self.accent.alpha(0.22)),
+                    _ => (lit.alpha(by(0.34, 0.9)), lit.alpha(by(0.12, 0.5))),
+                };
+                self.card = if d { lit.alpha(0.075) } else { Color::WHITE.alpha(0.46) };
+                self.line = self.accent.alpha(by(0.16, 0.20));
+                self.shadow = Color::from_hsl(to, 0.6, 0.05).alpha(by(0.8, 0.4));
+                if f == Finish::Terminal {
+                    let ink = Color::from_hsl(from, by(0.45, 0.5), by(0.90, 0.09));
+                    (self.text, self.dim, self.faint) = (ink, ink.alpha(0.68), ink.alpha(0.46));
+                }
+            }
             Finish::Minimal => {
                 let base = if d { rgb(0x0e0e10) } else { rgb(0xfdfdfd) };
                 self.tint = (base, base);
@@ -441,6 +524,20 @@ mod tests {
                     assert!(p.text.contrast(p.solid) > 7.0, "{f:?} hue {h} dark {dark}: {}", p.text.contrast(p.solid));
                     assert!(p.on_accent.contrast(p.accent) > 3.0, "hue {h} dark {dark}: {}", p.on_accent.contrast(p.accent));
                 }
+            }
+        }
+    }
+    #[test]
+    fn styles_with_colours_of_their_own() {
+        for f in Finish::ALL {
+            assert_eq!(f.own().is_some(), f.hues().is_some(), "{f:?}");
+            let Some(own) = f.own() else { continue };
+            for dark in [true, false] {
+                let glass = |accent| Palette::new(dark, accent, 0.7).finish(f);
+                let p = glass(own);
+                assert_eq!(p.tint, glass(rgb(0x7aa2f7)).tint, "{f:?} is the same on every wallpaper");
+                assert!(p.text.contrast(p.solid) > 7.0 && p.accent.contrast(p.solid) > 3.0, "{f:?} {dark}: {}", p.accent.contrast(p.solid));
+                assert!(p.on_accent.contrast(p.accent) > 3.0, "{f:?} {dark}");
             }
         }
     }

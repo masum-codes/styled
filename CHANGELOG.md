@@ -6,6 +6,23 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
+## 1.0.9
+
+- Share your look: one click copies it as a code, and whoever pastes it into Styled has the same style, colours, bars, widgets, cursors
+  and wallpaper. It needs no internet, holds nothing private, and your own look can be put back. It is under Appearance.
+- What you copy inside Styled, like a path or the result of a calculation, is in the clipboard list of Win + V too.
+- Glass cursors, new on the Cursor page of the settings: all 17 cursors of Windows, in your style and accent. They change with them.
+- Slim and simple: a small arrow, a hand with one finger, a ring that turns. The design is inspired by the Windows 11 Cursors Concept
+  of [Jepri Creations](https://www.deviantart.com/jepricreations), drawn anew in glass.
+- They follow the style of Styled, or you pick a style just for them.
+- The usual arrow moves too: light runs through it and its edge glows in your accent. It has a switch of its own.
+- A closed hand while you drag a window, a panel, a widget or a part of the bar.
+- See-through or solid, as you like.
+- Animated or still, with or without a tail and a border, and in any size from 24 to 96 pixels.
+- Your own cursors come back when you turn them off or when Styled ends.
+- Six new styles with colours of their own, light and dark: Aero, Ruby, Sakura, Lagoon, Ivory and Terminal.
+- Open folder windows change their style together with everything else, not a few seconds later.
+
 ## 1.0.8
 
 - The dynamic island, the pointer's hints and other low pieces of glass have a soft shadow, instead of a dark band below them.

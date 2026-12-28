@@ -1,0 +1,126 @@
+{
+ "look": {
+  "theme": "auto",
+  "finish": "smooth",
+  "corners": 28.0,
+  "volume_corners": null,
+  "glass": "live",
+  "tint": 0.62,
+  "accent": "",
+  "icon": "#1fa0f5",
+  "font": "",
+  "style": "springy",
+  "speed": "normal",
+  "animate": "always",
+  "marquee": true,
+  "album_colour": true
+ },
+ "bar": {
+  "edge": "bottom",
+  "order": [
+   "disk",
+   "memory",
+   "cpu",
+   "status",
+   "pill",
+   "apps",
+   "tray",
+   "ai",
+   "notifications"
+  ],
+  "panels_float": true,
+  "greeting": false,
+  "place": null,
+  "hide": "never",
+  "reserve_space": true,
+  "icon_size": 26.0,
+  "magnify": true,
+  "labels": true,
+  "disk": "free"
+ },
+ "top": {
+  "on": false,
+  "height": 32.0,
+  "width": 1.0,
+  "gap": null,
+  "background": true,
+  "hides": false,
+  "hides_full": false,
+  "items": [
+   "app",
+   "weather",
+   "wifi",
+   "sound",
+   "battery",
+   "notifications",
+   "clock"
+  ]
+ },
+ "island": {
+  "on": true,
+  "idle": false,
+  "corners": 32.0,
+  "hover": false,
+  "yields": true,
+  "attached": false,
+  "place": null,
+  "size": 1.0,
+  "width": 1.0,
+  "height": 1.0
+ },
+ "widgets": {
+  "on": true,
+  "seconds": true,
+  "scale": 1.0,
+  "rings": [
+   "",
+   "",
+   "",
+   ""
+  ],
+  "list": [
+   {
+    "id": 1,
+    "kind": "dial",
+    "size": "small",
+    "at": null
+   },
+   {
+    "id": 2,
+    "kind": "calendar",
+    "size": "small",
+    "at": null
+   },
+   {
+    "id": 3,
+    "kind": "weather",
+    "size": "medium",
+    "at": null
+   },
+   {
+    "id": 4,
+    "kind": "music",
+    "size": "medium",
+    "at": null
+   },
+   {
+    "id": 5,
+    "kind": "computer",
+    "size": "small",
+    "at": null
+   }
+  ]
+ },
+ "cursor": {
+  "on": false,
+  "moves": true,
+  "arrow_moves": true,
+  "clear": true,
+  "tailed": false,
+  "border": true,
+  "finish": null
+ },
+ "alerts": {
+  "badge_colour": "#ef4444"
+ }
+}

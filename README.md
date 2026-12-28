@@ -94,7 +94,9 @@ which you add yourself in *Settings → Voice typing*.
 - **Right-click menus** of the desktop and of files in the same style.
 - **AI plan limits** of Claude, Codex, Antigravity and [anything else](#limits-from-anywhere), one small ring each.
 - **Settings app of Windows** in the colours, glass and corners of Styled, with a side menu that moves smoothly, if you leave that switch on.
-- **Looks**: several styles of glass, light and dark, accent, colour of the icon, corners, transparency, fonts, sizes.
+- **Looks**: fifteen styles of glass, six of them with colours of their own, light and dark, accent, colour of the icon, corners, transparency, fonts, sizes.
+- **Share your look**: one click copies it as a code. Whoever uses it in their Styled gets the same style, bars, widgets, cursors and wallpaper,
+  without the internet. It holds nothing private, and your own look can be put back.
 - **Movement** of its own: windows grow out of their icon and go back into it. There is a calm style, three speeds, and none at all when Windows is told so.
 - **Every language**: it follows the language of Windows, or stays English if you like. English and Polish are built in; more than 130 others are translated once by Gemini, with your free key.
 - Keyboard control everywhere, and names and values for screen readers.
@@ -214,7 +216,8 @@ versions that are passed on stay free as well.
 
 Styled is a modified version of [Smooth](https://github.com/fursonek/smooth) 0.5.0, © 2026 Smooth contributors, changed since December 2026;
 [CHANGELOG.md](CHANGELOG.md) lists what. The style for the Settings app of Windows is made from the Windhawk mod
-[Windows 11 Settings Styler](https://github.com/m417z/my-windhawk-mods) by m417z, GPL-3.0. `motion`, `shapes` and `compose` can also be used under MIT or
+[Windows 11 Settings Styler](https://github.com/m417z/my-windhawk-mods) by m417z, GPL-3.0. The cursors are our own drawings, inspired by the
+[Windows 11 Cursors Concept](https://www.deviantart.com/jepricreations) of Jepri Creations. `motion`, `shapes` and `compose` can also be used under MIT or
 Apache 2.0. Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0. Everything else is in [NOTICE](NOTICE).
 
 Styled is an independent project, not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft.
