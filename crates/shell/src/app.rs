@@ -322,6 +322,8 @@ pub struct App {
     /// A window that another program is moving, those on their way to a place, and those of a set that have not come yet.
     pub drag: Option<crate::arrange::Drag>,
     pub putting: Vec<(isize, wins::Landing, u8)>,
+    /// The windows that were put in a part, and where that is.
+    pub seated: Vec<(isize, Rect)>,
     pub coming: Option<crate::arrange::Coming>,
     covers: Vec<Cover>,
     /// Windows on their way out of their icons: on which screen, when the window itself has to follow, and since when it is there.
@@ -466,6 +468,7 @@ impl App {
             starting: vec![],
             drag: None,
             putting: vec![],
+            seated: vec![],
             coming: None,
             covers: vec![],
             returns: vec![],

@@ -90,7 +90,7 @@ impl App {
                 return Some(z.clone());
             }
             let to = at.and_then(|(l, n)| {
-                let work = wins::work(id)?;
+                let work = self.room(id)?;
                 let part = zones::turned(zones::LAYOUTS[l][n], s.ctx.h > s.ctx.w);
                 wins::way_to(win, id, zones::place(work, part, self.gap(s.scale)), false)
             });
@@ -123,11 +123,31 @@ impl App {
             self.forget_drag();
             if let Some(to) = to {
                 self.put_window(h, to);
+                self.clear_beside(h, to);
+            }
+        }
+    }
+    /// What to put beside it is for the user to choose, so what happens to be open there goes down.
+    fn clear_beside(&mut self, h: isize, to: wins::Landing) {
+        if !self.st.cfg.windows.clear || !self.seated.iter().any(|s| s.0 == h) {
+            return;
+        }
+        self.windows();
+        for w in self.st.wins.iter().filter(|w| w.hwnd != h && !w.minimized && w.monitor == to.monitor) {
+            // Checks leave the windows of the user alone.
+            if tried() && !w.title.starts_with("Styled drag test") {
+                continue;
+            }
+            let seat = self.seated.iter().find(|s| s.0 == w.hwnd).map(|s| s.1);
+            if wins::seen(w.hwnd).is_some_and(|r| zones::in_the_way(to.seen, r, seat)) {
+                wins::minimize(w.hwnd);
             }
         }
     }
     fn put_window(&mut self, h: isize, to: wins::Landing) {
         if wins::move_to(h, &to) {
+            self.seated.retain(|s| s.0 != h && wins::exists(s.0));
+            self.seated.push((h, to.seen));
             self.putting.retain(|p| p.0 != h);
             self.putting.push((h, to, 2));
             self.after(Tick::Settle, 220);
@@ -163,7 +183,7 @@ impl App {
         let mut above: Vec<Rect> = vec![];
         let mut out = vec![];
         for w in self.st.wins.iter().filter(|w| !w.minimized) {
-            let (Some(r), Some(work), Some(app)) = (wins::seen(w.hwnd), wins::work(w.monitor), self.st.owner.get(&w.hwnd)) else { continue };
+            let (Some(r), Some(work), Some(app)) = (wins::seen(w.hwnd), self.room(w.monitor), self.st.owner.get(&w.hwnd)) else { continue };
             let hidden = above.iter().any(|a| a.x <= r.x + 4.0 && a.y <= r.y + 4.0 && a.right() >= r.right() - 4.0 && a.bottom() >= r.bottom() - 4.0);
             above.push(r);
             if hidden || app.is_empty() || out.len() >= Windows::WINDOWS {
@@ -228,7 +248,7 @@ impl App {
     fn seat(&mut self, h: isize, m: &Member) {
         let Some(s) = self.screens.iter().find(|s| s.m.name == m.screen).or(self.screens.first()) else { return };
         let id = s.m.id;
-        let Some(to) = wins::work(id).and_then(|work| wins::way_to(h, id, zones::place(work, m.part, 0.0), m.maximized)) else { return };
+        let Some(to) = self.room(id).and_then(|work| wins::way_to(h, id, zones::place(work, m.part, 0.0), m.maximized)) else { return };
         self.put_window(h, to);
     }
     /// Is one of the new windows one that a set is waiting for?

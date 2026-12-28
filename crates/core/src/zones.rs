@@ -35,6 +35,20 @@ pub fn place(work: Rect, p: Part, gap: f32) -> Rect {
     let ((x, w), (y, h)) = (along(work.x, work.w, p[0], p[2]), along(work.y, work.h, p[1], p[3]));
     rect(x, y, w, h)
 }
+/// The free part of a screen together with what is kept free at its upper edge, for a bar that makes way anyway.
+/// 	op: where the screen begins, kept: how high that is. What others keep free up there stays free.
+pub fn with_top(work: Rect, top: f32, kept: f32) -> Rect {
+    let more = kept.min(work.y - top).max(0.0);
+    rect(work.x, work.y - more, work.w, work.h + more)
+}
+/// Whether an open window would fill the parts beside a new one that nobody has chosen anything for.
+/// `seat`: the part it was put in itself, if it was. There it stays, also when it was made a little larger or smaller.
+pub fn in_the_way(new: Rect, r: Rect, seat: Option<Rect>) -> bool {
+    let both = |a: Rect, b: Rect| (a.right().min(b.right()) - a.x.max(b.x)).max(0.0) * (a.bottom().min(b.bottom()) - a.y.max(b.y)).max(0.0);
+    let seated = seat.is_some_and(|s| both(s, r) > 0.6 * (s.w * s.h).max(r.w * r.h));
+    let under = r.x >= new.x - 4.0 && r.y >= new.y - 4.0 && r.right() <= new.right() + 4.0 && r.bottom() <= new.bottom() + 4.0;
+    !seated && !under
+}
 /// The other way round: which part of a screen this is.
 pub fn part_of(work: Rect, r: Rect) -> Part {
     let (w, h) = (work.w.max(1.0), work.h.max(1.0));
@@ -55,11 +69,13 @@ pub struct Windows {
     pub panel: bool,
     /// Leave a little space between them.
     pub gap: bool,
+    /// What is open in the other parts goes down, so that they are empty.
+    pub clear: bool,
     pub sets: Vec<Set>,
 }
 impl Default for Windows {
     fn default() -> Self {
-        Self { panel: true, gap: false, sets: vec![] }
+        Self { panel: true, gap: false, clear: true, sets: vec![] }
     }
 }
 /// Windows that are opened together, each at its place.
@@ -119,6 +135,23 @@ mod tests {
     use super::*;
     const WORK: Rect = Rect { x: -1366.0, y: 40.0, w: 1366.0, h: 728.0 };
 
+    #[test]
+    fn the_other_part_is_left_empty() {
+        let (left, right) = (rect(0.0, 0.0, 960.0, 1080.0), rect(960.0, 0.0, 960.0, 1080.0));
+        assert!(in_the_way(left, rect(300.0, 200.0, 1200.0, 700.0), None), "it would be seen in the right half");
+        assert!(in_the_way(left, rect(0.0, 0.0, 1920.0, 1080.0), None));
+        assert!(!in_the_way(left, rect(100.0, 100.0, 600.0, 400.0), None), "nobody sees it");
+        assert!(!in_the_way(left, right, Some(right)), "it was put there");
+        assert!(!in_the_way(left, rect(900.0, 0.0, 1020.0, 1080.0), Some(right)));
+        assert!(in_the_way(left, rect(500.0, 300.0, 800.0, 500.0), Some(right)), "and was taken away again");
+    }
+    #[test]
+    fn a_bar_that_makes_way_leaves_no_gap() {
+        assert_eq!(with_top(WORK, 0.0, 40.0), rect(-1366.0, 0.0, 1366.0, 768.0));
+        assert_eq!(with_top(WORK, 0.0, 10.0), rect(-1366.0, 30.0, 1366.0, 738.0), "somebody else keeps 30 free");
+        assert_eq!(with_top(WORK, 40.0, 40.0), WORK, "nothing is kept free right now");
+        assert_eq!(place(with_top(WORK, 0.0, 40.0), [0.0, 0.0, 0.5, 1.0], 0.0).y, 0.0);
+    }
     #[test]
     fn every_layout_fills_the_screen_without_overlapping() {
         for (upright, gap) in [(false, 0.0), (true, 0.0)] {

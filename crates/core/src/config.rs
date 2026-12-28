@@ -261,11 +261,11 @@ impl Config {
     pub fn on_top(&self, p: Piece) -> bool {
         self.top_height() > 0.0 && self.top.items.contains(&p)
     }
-    /// Whether the dynamic island has its place in the middle of the second bar.
     /// The top bar goes around the island. Without its background there is nothing that could.
     pub fn joined(&self) -> bool {
         self.docked() && self.island.attached && self.top.background
     }
+    /// Whether the dynamic island has its place in the middle of the second bar.
     pub fn docked(&self) -> bool {
         self.island.on && self.top_height() > 0.0
     }

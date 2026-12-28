@@ -265,6 +265,12 @@ impl App {
             let _ = s.glass.open(m, px(t.place(&self.st), t.scale()).bottom());
         }
     }
+    /// The part of a screen that windows can be put in. A bar that hides from them needs no room there.
+    pub fn room(&self, monitor: isize) -> Option<Rect> {
+        let work = styled_platform::wins::work(monitor)?;
+        let bar = self.tops.iter().find(|t| t.m.id == monitor && t.strip.is_some() && self.st.cfg.top.hides);
+        Some(bar.map_or(work, |t| styled_core::zones::with_top(work, t.m.y as f32, (self.st.cfg.top_height() * t.base).round())))
+    }
     pub fn reserve_top(&mut self) {
         // The icons of the desktop begin below it as well, so the strip is given up only while a window fills the screen.
         let may = !self.run.trial || std::env::var("STYLED_TEST").is_ok_and(|v| v == "strip" || v == "zones");
