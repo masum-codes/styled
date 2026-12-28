@@ -100,8 +100,6 @@ pub enum Tick {
     SpeechQuiet,
     /// The next letters.
     Type,
-    /// Is there a new version?
-    Update,
     /// What an update has left behind can go.
     Clean,
     Save,
@@ -145,8 +143,6 @@ fn key_of(s: Shortcut) -> keys::Key {
 }
 /// How long a login code is offered.
 const CODE: Duration = Duration::from_secs(45);
-/// How often to look for a new version, in milliseconds.
-const LOOK: u64 = 6 * 60 * 60_000;
 
 /// What must be written to disk.
 #[derive(Default)]
@@ -901,15 +897,6 @@ impl App {
             Tick::Agents => {
                 (self.agents_at, self.st.agents) = (None, None);
                 self.dirty |= topic::APPS | topic::PILL;
-            }
-            Tick::Update => {
-                if self.st.cfg.general.auto_update && !self.st.update.busy() {
-                    // What is known already only waits for a quiet moment.
-                    if !self.update_alone() {
-                        crate::update::look(&self.link);
-                        self.after(Tick::Update, LOOK);
-                    }
-                }
             }
             Tick::Clean if self.st.update.busy() => {}
             Tick::Clean => crate::update::clean(),
@@ -1670,8 +1657,7 @@ impl App {
                 self.quit();
             }
             Msg::Updated(Err(e)) => {
-                // Nobody has asked for the ones that come by themselves.
-                if self.panel() != Some(&What::Update) && self.st.update.alone.is_none() {
+                if self.panel() != Some(&What::Update) {
                     self.say(tr("That did not work"), &e);
                 }
                 self.st.update.stage = Stage::Failed(e);
@@ -2913,8 +2899,6 @@ impl App {
             crate::install::refresh();
             let _ = store::save(&crate::update::memory_file(), &self.memory);
         }
-        // Whoever has just updated may ask at once what is new. Otherwise there is no hurry, and maybe no network yet.
-        self.after(Tick::Update, if news == Some(News::Updated) { 1000 } else { 40_000 });
         // By then the old copy has seen that this one is well.
         self.after(Tick::Clean, 40_000);
         let own = own.to_string();
@@ -2939,59 +2923,19 @@ impl App {
             crate::update::look(&self.link);
         }
     }
-    /// Bring the new version without being asked, once nobody would notice: the bar is gone for a moment then.
-    /// `false`: there is none to bring.
-    fn update_alone(&mut self) -> bool {
-        const QUIET: i64 = 60;
-        let Some(r) = self.st.update.newer().cloned() else { return false };
-        // A copy that is only tried leaves its file alone, unless that is what is tried.
-        let may = !self.run.trial || std::env::var("STYLED_TEST").is_ok_and(|v| v == "update");
-        if !self.st.cfg.general.auto_update || !may || !self.memory.welcome(r.version) || self.st.update.alone == Some(r.version) {
-            return false;
-        }
-        let s = &self.st;
-        let busy = self.panel().is_some() || self.game || s.call.is_some() || s.talk.is_some() || s.timer.is_some() || s.field.is_some() || s.tongue.busy.is_some() || s.speech.mood != Default::default();
-        if busy || (util::idle_seconds() as i64) < QUIET {
-            self.later(Tick::Update, 30_000);
-            return true;
-        }
-        self.st.update.alone = Some(r.version);
-        self.st.update.stage = Stage::Fetching(0.0);
-        self.dirty |= topic::UPDATE;
-        crate::update::fetch(&self.link, r, self.run.trial);
-        true
-    }
+    /// Only somebody who asked for it gets an answer: Styled never looks by itself.
     fn newest(&mut self, a: Answer) {
         let u = &mut self.st.update;
         if u.busy() {
             return;
         }
-        let asked = u.stage == Stage::Looking;
         u.stage = Stage::Rest;
         match a {
             Answer::Newest(r) => (u.release, u.looked) = (Some(r), Some(util::local_now())),
             Answer::Nothing => u.looked = Some(util::local_now()),
-            Answer::Silence => {
-                if asked {
-                    u.stage = Stage::Failed(tr("GitHub does not answer").into());
-                }
-                self.later(Tick::Update, 30 * 60_000);
-            }
+            Answer::Silence => u.stage = Stage::Failed(tr("GitHub does not answer").into()),
         }
         self.dirty |= topic::UPDATE;
-        if !asked && self.update_alone() {
-            return;
-        }
-        // Told once for each version, and not while somebody wants quiet. A later look tells it then.
-        let Some(v) = self.st.update.newer().map(|r| r.version) else { return };
-        let looking = asked || matches!(self.panel(), Some(What::Update));
-        if (looking || !self.quiet() && !self.game) && self.memory.tell(v) {
-            let _ = store::save(&crate::update::memory_file(), &self.memory);
-            if looking {
-                return;
-            }
-            self.say_update(&tr("Styled {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
-        }
     }
     /// A timer goes on in the next copy.
     fn keep_timer(&self) {
@@ -3143,9 +3087,6 @@ impl App {
         }
         if was.ai != now.ai {
             self.after(Tick::Limits, 0);
-        }
-        if now.general.auto_update && !was.general.auto_update {
-            self.later(Tick::Update, 0);
         }
         if was.feeds.github != now.feeds.github {
             self.st.github.clear();

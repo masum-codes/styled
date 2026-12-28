@@ -536,8 +536,6 @@ pub struct Update {
     pub stage: Stage,
     /// When GitHub answered last, in local time.
     pub looked: Option<i64>,
-    /// The one that was fetched without being asked for. It is tried once.
-    pub alone: Option<Version>,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Stage {

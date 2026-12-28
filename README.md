@@ -120,8 +120,7 @@ An installed **Smooth is replaced**: settings, notes, lists and the clipboard co
 
 **Start with Windows** begins at the moment you sign in, before the desktop is there, so the Windows taskbar should not show first.
 
-**Updates** come by themselves while you are away from the computer. If you would rather decide yourself, turn off *Settings → About → Auto update*: then
-*Check for updates* looks for a new version, and becomes *Update* when there is one. If a new version does not start, the old one takes its place again.
+**Updates** come only when you want them: *Settings → About → Check for updates* looks for a new version, and becomes *Update* when there is one. If a new version does not start, the old one takes its place again.
 
 `--quit` ends it, and `--uninstall` (or *Installed apps* in Windows) removes it. Settings and the rest live in `%LOCALAPPDATA%\Styled`;
 `config.toml` can be edited by hand.
@@ -154,7 +153,7 @@ An installed **Smooth is replaced**: settings, notes, lists and the clipboard co
 
 ## Privacy
 
-There is no telemetry and no account. GitHub is asked for new versions, unless you turn off *Auto update*. Everything else talks to the network only once you
+There is no telemetry and no account. GitHub is asked for a new version only when you press *Check for updates*. Everything else talks to the network only once you
 switch it on:
 
 | | |

@@ -729,7 +729,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("There is no account and no tracking. Notes, codes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
-            l.note(tr("GitHub is asked for new versions, unless you turn off auto update. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, GIFs from GIPHY, which gets what you search for there, and languages from Gemini, which gets the texts of this program and nothing of yours. Web searches open in your browser."));
+            l.note(tr("GitHub is asked for a new version when you press Check for updates. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, GIFs from GIPHY, which gets what you search for there, and languages from Gemini, which gets the texts of this program and nothing of yours. Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(styled_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {
@@ -753,7 +753,6 @@ fn rows(l: &mut List, p: Page) {
                 (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Check for updates"), Act::LookForUpdate),
                 (Stage::Rest, None) => l.button(&title, "", tr("Check for updates"), Act::LookForUpdate),
             }
-            l.toggle(tr("Auto update"), tr("Installs new versions from GitHub by itself, while you are away. When off, use the button above"), cfg.general.auto_update, |c| c.general.auto_update ^= true);
             l.note(tr("© 2026 Masum. Free software under the GPL 3.0 licence, and not connected with Microsoft. Based on Smooth by its contributors; the look of the Settings app comes from Windows 11 Settings Styler by m417z."));
             l.button(tr("Source code"), tr("Everything this program is made of, with its licences"), tr("Open"), Act::Url(format!("https://github.com/{REPO}")));
             if st.installed {

@@ -235,10 +235,8 @@ process means nothing. An app counts as gone when its entry is, and only then do
 
 ## Updating
 
-`shell/update.rs` does it, `core/release.rs` reads what GitHub says. Styled looks 40 seconds after it starts and every six hours, and tells about each
-version once. With *Auto update* on it installs it as well, but only when nobody would notice: a minute without a key or the mouse, and no
-panel, call, timer, game or dictation. A version that did not start is not tried a second time by itself. With the switch off it asks GitHub
-only when somebody presses *Check for updates*.
+`shell/update.rs` does it, `core/release.rs` reads what GitHub says. Styled never looks by itself: it asks GitHub only when somebody presses
+*Check for updates*, and installs only when they press *Update*.
 
 A release counts if it is neither a draft nor a preview, its number is higher, and it has a file `styled.exe` in this repository with a
 SHA-256 sum. The sum is the one GitHub works out for every uploaded file, and nothing is run before it matches. It guards against a broken download, not

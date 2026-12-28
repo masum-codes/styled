@@ -6,6 +6,13 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
+## 1.0.4
+
+- The Computer widget is new again: three wide rings for processor, memory and disk, with the numbers written below them.
+- Styled no longer looks for updates or installs them by itself, and the switch for that is gone. Settings, About, "Check for updates" does it
+  when you want it.
+- The download of an update has more patience with a connection that stops for a moment.
+
 ## 1.0.3
 
 - A second bar at the top of the screen, if you want one: Settings, Bar, "Bar at the top". Its height and width are sliders, everything in it

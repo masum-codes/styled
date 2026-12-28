@@ -120,12 +120,8 @@ fn plain(s: &str) -> String {
 pub struct Memory {
     /// The version that ran last.
     pub ran: String,
-    /// The newest one the user was told about.
-    pub told: String,
     /// One that did not start and was taken back.
     pub failed: String,
-    /// The last one like that. It is not installed by itself again.
-    pub skip: String,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum News {
@@ -137,24 +133,9 @@ impl Memory {
     pub fn begin(&mut self, own: Version) -> Option<News> {
         let was = Version::parse(&std::mem::replace(&mut self.ran, own.to_string()));
         match std::mem::take(&mut self.failed) {
-            f if !f.is_empty() => {
-                self.skip = f.clone();
-                Some(News::Failed(f))
-            }
+            f if !f.is_empty() => Some(News::Failed(f)),
             _ => was.filter(|w| *w < own).map(|_| News::Updated),
         }
-    }
-    /// Whether this one may come without being asked for.
-    pub fn welcome(&self, v: Version) -> bool {
-        Version::parse(&self.skip) != Some(v)
-    }
-    /// Whether this version is still news. It is only once.
-    pub fn tell(&mut self, v: Version) -> bool {
-        let new = Version::parse(&self.told).is_none_or(|t| t < v);
-        if new {
-            self.told = v.to_string();
-        }
-        new
     }
 }
 
@@ -206,11 +187,6 @@ mod tests {
         assert_eq!(read(r#"{"message": "Not Found"}"#), None);
     }
     #[test]
-    fn told_once() {
-        let mut m = Memory::default();
-        assert!(m.tell(Version(0, 3, 0)) && !m.tell(Version(0, 3, 0)) && !m.tell(Version(0, 2, 9)) && m.tell(Version(0, 3, 1)));
-    }
-    #[test]
     fn after_an_update() {
         let mut m = Memory::default();
         // The very first start is no update.
@@ -220,9 +196,7 @@ mod tests {
         // Back to an old one by hand.
         assert_eq!(m.begin(Version(0, 2, 0)), None);
         m.failed = "0.3.1".into();
-        assert!(m.welcome(Version(0, 3, 1)));
         assert_eq!(m.begin(Version(0, 2, 0)), Some(News::Failed("0.3.1".into())));
-        assert!(!m.welcome(Version(0, 3, 1)) && m.welcome(Version(0, 3, 2)));
         assert_eq!(m.begin(Version(0, 2, 0)), None);
     }
 }

@@ -406,9 +406,6 @@ pub struct General {
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
-    /// Ask GitHub for new versions and install them. Whoever did not want to be asked for before does not get them by themselves now.
-    #[serde(alias = "updates")]
-    pub auto_update: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -673,8 +670,7 @@ impl Default for General {
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
-            auto_update: true,
-        }
+            }
     }
 }
 impl Default for Look {
@@ -903,10 +899,9 @@ mod tests {
         assert!(!Config::parse(&toml::to_string(&c).unwrap()).general.files);
     }
     #[test]
-    fn updating_by_itself_can_be_turned_off() {
-        assert!(Config::parse("").general.auto_update && Config::parse("[general]\nupdates = true").general.auto_update);
-        let c = Config::parse("[general]\nupdates = false");
-        assert!(!c.general.auto_update && !Config::parse(&toml::to_string(&c).unwrap()).general.auto_update);
+    fn a_file_with_auto_update_is_still_read() {
+        // There was such a switch up to 1.0.3.
+        assert!(Config::parse("[general]\nauto_update = true\nwelcomed = true").general.welcomed);
     }
     #[test]
     fn widgets_stay_put_until_somebody_lets_them_go() {

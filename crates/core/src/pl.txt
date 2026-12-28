@@ -383,7 +383,7 @@ There is no account and no tracking. Notes, codes, clipboard and screen time liv
 Remember what I copy = Zapamiętuj, co kopiuję
 Passwords from password managers are always skipped = Hasła z menedżerów haseł są zawsze pomijane
 What goes online = Co łączy się z internetem
-GitHub is asked for new versions, unless you turn off auto update. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, GIFs from GIPHY, which gets what you search for there, and languages from Gemini, which gets the texts of this program and nothing of yours. Web searches open in your browser. = GitHub jest pytany o nowe wersje, chyba że wyłączysz automatyczne aktualizacje. Reszta tylko, gdy ją włączysz: pogoda (Open-Meteo), kalendarze spod dodanych adresów, publiczna aktywność z GitHuba, GIF-y z GIPHY, które dostaje to, czego tam szukasz oraz języki z Gemini, które dostaje teksty tego programu i nic Twojego. Szukanie w internecie otwiera Twoją przeglądarkę.
+GitHub is asked for a new version when you press Check for updates. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, GIFs from GIPHY, which gets what you search for there, and languages from Gemini, which gets the texts of this program and nothing of yours. Web searches open in your browser. = GitHub jest pytany o nową wersję, gdy naciśniesz Sprawdź aktualizacje. Reszta tylko, gdy ją włączysz: pogoda (Open-Meteo), kalendarze spod dodanych adresów, publiczna aktywność z GitHuba, GIF-y z GIPHY, które dostaje to, czego tam szukasz oraz języki z Gemini, które dostaje teksty tego programu i nic Twojego. Szukanie w internecie otwiera Twoją przeglądarkę.
 Your data = Twoje dane
 Open folder = Otwórz folder
 Version = Wersja
@@ -1079,8 +1079,6 @@ Replace it with Styled {} = Zastąp go programem Styled {}
 It is the same program under its new name. Your settings, notes and lists come along = To ten sam program pod nową nazwą. Twoje ustawienia, notatki i listy przejdą razem z nim
 Styled settings = Ustawienia Styled
 Check for updates = Sprawdź aktualizacje
-Auto update = Automatyczne aktualizacje
-Installs new versions from GitHub by itself, while you are away. When off, use the button above = Samo instaluje nowe wersje z GitHuba, gdy nie korzystasz z komputera. Gdy wyłączone, użyj przycisku powyżej
 Update = Aktualizuj
 What is new = Co nowego
 Show = Pokaż

@@ -92,7 +92,7 @@ impl Call {
 
 /// Not more than about `limit` bytes. `so_far` hears how many there are.
 pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
-    let c = Call::begin(false, url, "", &[], 10_000)?;
+    let c = Call::begin(false, url, "", &[], 30_000)?;
     if c.code != 200 {
         return Err(c.failed());
     }

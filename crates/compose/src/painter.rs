@@ -338,6 +338,14 @@ impl<'a> Painter<'a> {
         }
     }
     pub fn arc(&self, x: f32, y: f32, radius: f32, width: f32, from: f32, to: f32, col: Color) {
+        self.sweep(x, y, radius, width, (from, to), col, true);
+    }
+    /// The same with straight ends.
+    pub fn slice(&self, x: f32, y: f32, radius: f32, width: f32, from: f32, to: f32, col: Color) {
+        self.sweep(x, y, radius, width, (from, to), col, false);
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn sweep(&self, x: f32, y: f32, radius: f32, width: f32, (from, to): (f32, f32), col: Color, round: bool) {
         let len = (to - from).clamp(0.0, 1.0);
         if len <= 0.002 {
             return;
@@ -364,7 +372,8 @@ impl<'a> Painter<'a> {
             s.EndFigure(D2D1_FIGURE_END_OPEN);
         });
         if let (Some(g), Some(b)) = (g, self.brush(col)) {
-            unsafe { self.dc.DrawGeometry(&g, &b, width, &self.gfx.shared.round) }
+            let ends = round.then_some(&self.gfx.shared.round);
+            unsafe { self.dc.DrawGeometry(&g, &b, width, ends) }
         }
     }
     #[allow(clippy::too_many_arguments)]

@@ -422,17 +422,16 @@ fn loads(st: &State) -> [(char, f32, String, &'static str, Island); 4] {
         (g::NETWORK, (s.down + s.up) as f32 / most, speed(s.down + s.up), tr("Network"), Island::Network),
     ]
 }
-/// All of it in rings, one inside the other, each with its sign where it begins.
+/// Processor, memory and disk in rings, one inside the other. They begin on the right and go clockwise.
 fn nested(ui: &mut Ui, x: f32, y: f32, r: f32, all: &[(char, f32, String, &'static str, Island); 4]) {
+    const FROM: f32 = 0.265;
     let st = ui.st;
-    let wide = r * 0.155;
-    for (i, l) in all.iter().enumerate() {
-        let out = r - i as f32 * r * 0.205;
+    let wide = r * 0.235;
+    for (i, l) in all.iter().take(3).enumerate() {
+        let out = r - i as f32 * r * 0.265;
         let (mid, col) = (out - wide / 2.0, st.ring_colour(i));
-        // Never less than a dot, so that the sign always lies on its colour.
-        ui.p.ring(x, y, mid, wide, l.1.clamp(0.003, 1.0), col, col.alpha(0.16));
-        let sign = if col.luminance() > 0.35 { styled_core::color::rgb(0x101014) } else { Color::WHITE };
-        ui.p.icon(l.0, rect(x - wide, y - mid - wide, wide * 2.0, wide * 2.0), wide * 0.74, sign);
+        ui.p.slice(x, y, mid, wide, 0.0, 1.0, col.alpha(0.2));
+        ui.p.slice(x, y, mid, wide, FROM, FROM + l.1.clamp(0.0, 1.0), col);
         let s = ui.spot(rect(x - out, y - out, out * 2.0, out * 2.0), l.3, out, Act::Toggle(What::Widget(l.4)));
         (s.glow, s.round, s.detail, s.tip) = (None, true, l.2.clone(), Some(format!("{}  {}", l.3, l.2)));
     }
@@ -441,11 +440,21 @@ fn computer(ui: &mut Ui, mut a: Rect, e: Extent) {
     let (st, c) = (ui.st, ui.c);
     let all = loads(st);
     if e == Extent::Small {
-        return nested(ui, a.cx(), a.cy(), a.w / 2.0 + 5.0, &all);
+        const LINE: f32 = 18.5;
+        let says: Vec<String> = ["CPU", "RAM", "SSD"].iter().zip(&all).map(|(n, l)| format!("{n} {}", l.2)).collect();
+        // As wide as the widest they get, so that nothing moves while the numbers change.
+        let wide = ui.p.measure("RAM 88%", 14.5, 600);
+        let across = a.h - LINE * 3.0 - 7.0;
+        let x = a.cx() - wide / 2.0;
+        nested(ui, x + across / 2.0, a.y + across / 2.0, across / 2.0, &all);
+        for (i, s) in says.iter().enumerate() {
+            ui.text(s, rect(x, a.bottom() - LINE * (3 - i) as f32, a.right() - x, LINE), 14.5, 600, c.text);
+        }
+        return;
     }
     let mut top = a.cut_top(124.0);
     let left = top.cut_left(top.h);
-    nested(ui, left.cx(), left.cy(), left.w / 2.0 + 3.0, &all);
+    nested(ui, left.cx(), left.cy(), left.w / 2.0 + 1.0, &all);
     top.cut_left(20.0);
     for (i, l) in all.iter().enumerate() {
         let r = top.cut_top(31.0);
