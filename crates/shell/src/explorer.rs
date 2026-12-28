@@ -194,6 +194,8 @@ struct Win {
     hover: Option<(On, Place)>,
     down: Option<Down>,
     band: Option<Frame>,
+    /// Where the right button went down among the files. It draws the frame too, and from anywhere.
+    pull: Option<(f32, f32)>,
     timers: Vec<(Tick, Instant)>,
     history: Vec<(String, f32)>,
     step: usize,
@@ -432,8 +434,15 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 with(|w| w.lost());
                 return zero;
             }
+            WM_RBUTTONDOWN if main => {
+                if with(|w| w.right_down(x, y)) == Some(true) {
+                    SetCapture(h);
+                }
+                return zero;
+            }
             WM_RBUTTONUP if main => {
-                with(|w| w.right(x, y));
+                with(|w| w.right_up(x, y));
+                let _ = ReleaseCapture();
                 return zero;
             }
             WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN if !main => {
@@ -686,6 +695,7 @@ impl Win {
                 hover: None,
                 down: None,
                 band: None,
+            pull: None,
                 timers: vec![],
                 history: vec![],
                 step: 0,
@@ -2092,6 +2102,10 @@ impl Win {
     }
     fn moved(&mut self, x: i32, y: i32) {
         let (x, y) = self.units(x, y);
+        if let Some(from) = self.pull.filter(|f| self.down.is_none() && (x - f.0).hypot(y + self.scrolled() - f.1) > 5.0) {
+            let before = if crate::win::held(VK_CONTROL) { self.st.files.chosen.clone() } else { BTreeSet::new() };
+            self.down = Some(Down::Band(from, before));
+        }
         match &self.down {
             Some(Down::File(i, from, _)) if (x - from.0).hypot(y - from.1) > 5.0 => {
                 let i = *i;
@@ -2191,7 +2205,12 @@ impl Win {
         match (hit, act) {
             (Some((On::Page, _)), Some((Act::Files(FileAct::Choose(i)), _))) => {
                 self.field(None);
-                self.choose(i, (x, y))
+                let new = !self.st.files.chosen.contains(&i) && ![VK_CONTROL, VK_SHIFT].into_iter().any(crate::win::held);
+                self.choose(i, (x, y));
+                // Beside its name and picture there is room to draw the frame.
+                if new && matches!(self.down, Some(Down::File(..))) && self.beside(i, x, y) {
+                    self.down = Some(Down::Band((x, y + self.scrolled()), BTreeSet::new()));
+                }
             }
             (_, Some((Act::Field(f), _))) => {
                 self.field(Some(f));
@@ -2253,6 +2272,10 @@ impl Win {
         }
         self.dirty |= topic::VIEW;
         self.down = Some(Down::File(i, at, alone));
+    }
+    fn beside(&self, i: usize, x: f32, y: f32) -> bool {
+        let area = view::area(&self.st.files, self.page_rect());
+        view::cells(&self.st.files, area.w).at.get(i).is_some_and(|c| view::bare(&self.st.files, *c, x - area.x, y - area.y + self.scrolled()))
     }
     /// The frame that is drawn around files with the pointer.
     fn stretch(&mut self, x: f32, y: f32) {
@@ -2323,6 +2346,7 @@ impl Win {
     }
     fn lost(&mut self) {
         self.unband();
+        self.pull = None;
         if let Some(Down::Spot(on, p)) = self.down.take() {
             self.on(on, |cx, s| {
                 let _ = s.page.press(cx, p, None);
@@ -2653,6 +2677,28 @@ impl Win {
         let (x, y) = at.map_or((area.x + 20.0, area.y + 20.0), |r| (area.x + r.x + r.w.min(80.0), (area.y + r.cy() - self.scrolled()).clamp(area.y, area.bottom())));
         let paths = self.paths();
         self.ask((x * self.scale) as i32, (y * self.scale) as i32, paths, None);
+    }
+    /// Whether the pointer is to be followed outside the window as well.
+    fn right_down(&mut self, x: i32, y: i32) -> bool {
+        let (ux, uy) = self.units(x, y);
+        let there = self.files && self.look.is_none() && self.down.is_none() && !self.st.files.entries.is_empty() && view::area(&self.st.files, self.page_rect()).contains(ux, uy);
+        self.pull = there.then(|| (ux, uy + self.scrolled()));
+        there
+    }
+    fn right_up(&mut self, x: i32, y: i32) {
+        let drew = self.pull.take().is_some() && self.band.is_some();
+        if !drew {
+            // The left button may be holding something.
+            return if self.down.is_none() { self.right(x, y) };
+        }
+        self.unband();
+        self.down = None;
+        self.shut_menu();
+        if self.st.files.naming.is_some() {
+            self.named();
+        }
+        let p = self.paths();
+        self.ask(x, y, p, None);
     }
     fn right(&mut self, x: i32, y: i32) {
         self.shut_menu();

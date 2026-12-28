@@ -66,6 +66,7 @@ pub enum Tick {
     /// Is the window on the pointer still wanted there?
     Haul,
     /// Where is the window that another program is moving?
+    Drag,
     /// Is a window where it was put?
     Settle,
     /// The pointer has left the dynamic island.
@@ -278,6 +279,8 @@ pub struct App {
     reached: Vec<isize>,
     /// Those where a window reaches the bar at the top, and it leaves then.
     pub top_reached: Vec<isize>,
+    /// Screens with a window that fills them. If the bar at the top leaves for it, it gets that strip too.
+    pub top_free: Vec<isize>,
     /// The main screen has a maximised window on it.
     pub zoomed: bool,
     /// Screens with a maximised window, where only the Windows key brings the hidden bar.
@@ -312,6 +315,7 @@ pub struct App {
     /// Apps being started, the windows each had before, how many dives are left, and how long its window is awaited.
     starting: Vec<(String, Vec<isize>, u32, Instant)>,
     /// A window that another program is moving, those on their way to a place, and those of a set that have not come yet.
+    pub drag: Option<crate::arrange::Drag>,
     pub putting: Vec<(isize, wins::Landing, u8)>,
     pub coming: Option<crate::arrange::Coming>,
     covers: Vec<Cover>,
@@ -433,6 +437,7 @@ impl App {
             covered: vec![],
             reached: vec![],
             top_reached: vec![],
+            top_free: vec![],
             zoomed: false,
             sealed: vec![],
             revealed: None,
@@ -452,6 +457,7 @@ impl App {
             failed: 0,
             tray_click: None,
             starting: vec![],
+            drag: None,
             putting: vec![],
             coming: None,
             covers: vec![],
@@ -780,6 +786,7 @@ impl App {
                 }
             }
             Tick::Haul => self.haul(),
+            Tick::Drag => self.follow_drag(),
             Tick::Settle => self.settle_windows(),
             Tick::Look => {
                 self.look_around();
@@ -1466,6 +1473,11 @@ impl App {
             Msg::Desk(c) => self.desk_click(c),
             Msg::DeskMenu(a) => self.desk_menu(a),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
+            Msg::Windows(wins::Change::Taken(h)) => self.drag_starts(h),
+            Msg::Windows(wins::Change::Dropped(h)) => {
+                self.drag_ends(h);
+                self.after(Tick::Windows, 40);
+            }
             Msg::Windows(wins::Change::Minimized(h)) => {
                 self.slip(h);
                 self.after(Tick::Windows, 40);
@@ -2040,13 +2052,16 @@ impl App {
         let front = wins::foreground();
         let mut covered: Vec<isize> = vec![];
         self.reached.clear();
-        let mut above = vec![];
+        let (mut above, mut free) = (vec![], vec![]);
         for s in &self.screens {
             let top = &self.st.cfg.top;
             if let Some(t) = self.tops.iter().find(|t| t.m.id == s.m.id && top.leaves()) {
                 let area = t.area(&self.st);
-                let there = |w: &wins::Win| top.hides && wins::reaches(w.hwnd, s.m.id, area) || top.hides_full && w.monitor == s.m.id && wins::maximized(w.hwnd);
-                if self.st.wins.iter().any(|w| !w.minimized && there(w)) {
+                let mut open = self.st.wins.iter().filter(|w| !w.minimized);
+                if open.clone().any(|w| w.monitor == s.m.id && wins::maximized(w.hwnd)) {
+                    free.push(s.m.id);
+                    above.push(s.m.id);
+                } else if top.hides && open.any(|w| wins::reaches(w.hwnd, s.m.id, area)) {
                     above.push(s.m.id);
                 }
             }
@@ -2111,6 +2126,10 @@ impl App {
             }
         }
         self.covered = covered;
+        if free != self.top_free {
+            self.top_free = free;
+            self.reserve_top();
+        }
         if above != self.top_reached {
             // The island in its middle goes with it.
             self.top_reached = above;
@@ -2162,7 +2181,7 @@ impl App {
                 away,
                 revealed: self.revealed == Some(id) || self.called.is_some_and(|c| c.0 == id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
-                middle: panel == Some(true) || cargo || self.st.volume_shows() || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
+                middle: panel == Some(true) || cargo || self.st.volume_shows() || self.st.zone.as_ref().is_some_and(|z| z.monitor == id) || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 news: pointed || shot || self.news(full),
             });
             if s.side != side {

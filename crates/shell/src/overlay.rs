@@ -178,6 +178,7 @@ pub struct Overlay {
     /// The volume, above everything. Clicks go through it.
     volume: Option<Surface>,
     /// The layouts for a window that is dragged. Clicks go through it as well.
+    zones: Option<Surface>,
     /// The dynamic island, and its glass.
     isle: Option<Surface>,
     /// The same glass for the dynamic island, which has a size and corners of its own.
@@ -261,6 +262,7 @@ impl Overlay {
             sub: None,
             tip: None,
             volume: None,
+            zones: None,
             isle: None,
             pane: GlassStyle::new(gfx, Backdrop::Solid, scale, st.pal.shadow, 1.0)?,
             zoom: 1.0,
@@ -306,7 +308,7 @@ impl Overlay {
         };
         self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, st.pal.shadow, st.cfg.look.round())?;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.sub, &mut self.tip, &mut self.volume, &mut self.cargo].into_iter().flatten()) {
+        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.sub, &mut self.tip, &mut self.volume, &mut self.zones, &mut self.cargo].into_iter().flatten()) {
             s.redo(&cx, &self.style)?;
         }
         self.pane = GlassStyle::new(&self.gfx, self.style.backdrop.clone(), self.scale * self.zoom, st.pal.shadow, 1.0)?;
@@ -556,11 +558,49 @@ impl Overlay {
             self.leaving.push((s, None));
         }
         self.dynamic(st, motion, shown.placing, dirty)?;
+        self.offer(st, motion, dirty)?;
         self.haul(st, motion, shown.cargo.as_ref(), dirty)?;
         if self.cargo.is_none() {
             self.pictures(motion);
         }
         self.mask(st);
+        Ok(())
+    }
+
+    /// Where the layouts are: at the top, below what is there already.
+    pub fn zones_at(&self, st: &State) -> Rect {
+        let s = views::zones::size(self.ctx);
+        let top = st.cfg.top_height();
+        let mut r = rect(((self.ctx.w - s.0) / 2.0).round(), if top > 0.0 { top + 8.0 } else { layout::MARGIN }, s.0, s.1);
+        let bar = self.row().filter(|_| st.cfg.bar.edge == Edge::Top && self.side == Side::Here);
+        for o in [self.isle_rect(), bar].into_iter().flatten() {
+            if o.x < r.right() && r.x < o.right() && o.y < r.bottom() && o.bottom() < self.ctx.h / 3.0 {
+                r.y = r.y.max(o.bottom() + 8.0);
+            }
+        }
+        r
+    }
+    fn offer(&mut self, st: &State, motion: Motion, dirty: u32) -> Result<()> {
+        if st.zone.as_ref().is_some_and(|z| z.monitor == self.m.id) {
+            let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+            match self.zones.as_mut() {
+                // It stays where it came, whatever the island does meanwhile.
+                Some(s) => {
+                    let r = s.rect;
+                    s.update(&cx, &What::Zones, r, dirty, motion.panel())?
+                }
+                None => {
+                    let r = self.zones_at(st);
+                    let s = Surface::new(&cx, &self.style, (self.m.w as f32, self.m.h as f32), &What::Zones, r, (0.5, 0.0))?;
+                    self.panels.Children()?.InsertAtTop(&s.glass.root)?;
+                    s.glass.pop_in((r.cx() * self.scale, r.y * self.scale), motion.popover())?;
+                    self.zones = Some(s);
+                }
+            }
+        } else if let Some(s) = self.zones.take() {
+            s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+            self.leaving.push((s, None));
+        }
         Ok(())
     }
 
@@ -645,7 +685,8 @@ impl Overlay {
     /// The pointer moves with a window, or without one again. Screens next to each other each show
     /// their part of the picture.
     pub fn haul(&mut self, st: &State, motion: Motion, cargo: Option<&Cargo>, dirty: u32) -> Result<()> {
-        if cargo.is_none() && self.cargo.is_none() && self.target.is_none() {
+        let zone = st.zone.as_ref().and_then(|z| z.to);
+        if cargo.is_none() && zone.is_none() && self.cargo.is_none() && self.target.is_none() {
             return Ok(());
         }
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
@@ -675,7 +716,7 @@ impl Overlay {
         }
 
         let k = self.scale;
-        let to = cargo.and_then(|c| c.to).filter(|l| l.monitor == self.m.id).map(|l| l.seen.offset(-self.m.x as f32, -self.m.y as f32).inset(3.0 * k, 3.0 * k));
+        let to = cargo.and_then(|c| c.to).or(zone).filter(|l| l.monitor == self.m.id).map(|l| l.seen.offset(-self.m.x as f32, -self.m.y as f32).inset(3.0 * k, 3.0 * k));
         match (to, &self.target) {
             (Some(to), t) => {
                 if t.is_none() {
@@ -687,8 +728,8 @@ impl Overlay {
                     self.target = Some(f);
                 }
                 for f in self.target.iter().flatten() {
-                    // It opens out of the picture.
-                    if let (None, Some(r)) = (f.at(), card.as_ref().map(|c| c.1)) {
+                    // It opens out of the picture, or out of the layouts.
+                    if let (None, Some(r)) = (f.at(), card.as_ref().map(|c| c.1).or(self.zones.as_ref().map(|s| s.rect))) {
                         f.go(px(r, k), 15.0 * k, None, motion.popover())?;
                     }
                     f.go(to, 11.0 * k, motion.follow(), motion.popover())?;
@@ -777,7 +818,7 @@ impl Overlay {
                 }
             }
         }
-        for s in [&mut self.tip, &mut self.volume, &mut self.cargo].into_iter().flatten() {
+        for s in [&mut self.tip, &mut self.volume, &mut self.zones, &mut self.cargo].into_iter().flatten() {
             s.swapped = false;
         }
         out
@@ -1151,7 +1192,7 @@ impl Overlay {
                 next = Some(next.map_or(t, |n| n.min(t)));
             }
         };
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.sub, &mut self.tip, &mut self.volume, &mut self.isle, &mut self.cargo].into_iter().flatten()) {
+        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.sub, &mut self.tip, &mut self.volume, &mut self.zones, &mut self.isle, &mut self.cargo].into_iter().flatten()) {
             soon(s.tick(now));
         }
         self.leaving.retain_mut(|(s, c)| {

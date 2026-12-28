@@ -258,8 +258,13 @@ impl App {
         self.tops.iter_mut().all(|t| t.refresh(&self.st, self.motion, menu == Some(t.m.id), dirty).is_ok())
     }
     pub fn reserve_top(&mut self) {
-        let on = !self.run.trial && !self.st.cfg.top.leaves();
-        self.tops.iter_mut().for_each(|t| t.reserve(&self.st, on));
+        // The icons of the desktop begin below it as well, so the strip is given up only while a window fills the screen.
+        let may = !self.run.trial || std::env::var("STYLED_TEST").is_ok_and(|v| v == "strip" || v == "zones");
+        let leaves = self.st.cfg.top.leaves();
+        for t in &mut self.tops {
+            let on = may && !(leaves && self.top_free.contains(&t.m.id));
+            t.reserve(&self.st, on);
+        }
     }
     pub fn aside_top(&mut self) {
         for t in &mut self.tops {

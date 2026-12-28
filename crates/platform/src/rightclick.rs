@@ -19,6 +19,8 @@ const MARK: usize = 0x536d_6f6f;
 const DONE: u32 = WM_APP + 1;
 const DRAG: u32 = WM_APP + 2;
 const DROP: u32 = WM_APP + 3;
+const FRAME: u32 = WM_APP + 4;
+const FRAMED: u32 = WM_APP + 5;
 /// A hurried click moves a little. Only what is held for longer than this is a drag.
 const HELD: u32 = 250;
 
@@ -29,6 +31,8 @@ static POST: Mutex<Option<Post<Click>>> = Mutex::new(None);
 pub static OPEN: AtomicBool = AtomicBool::new(false);
 /// The press with this number was on something that can be dragged.
 static ITEM: AtomicU32 = AtomicU32::new(0);
+/// The press with this number was on nothing, so moving draws a frame around files.
+static BARE: AtomicU32 = AtomicU32::new(0);
 static LOOK: Mutex<Option<Sender<(u32, POINT)>>> = Mutex::new(None);
 
 #[derive(Clone, Copy)]
@@ -38,6 +42,8 @@ enum Button {
     Down(Click, u32, u32),
     /// It turned out to be a drag, and Windows is about to hear of it.
     Late,
+    /// A frame is drawn. Windows does that with the left button, so it is told that this is the one.
+    Frame(Click),
 }
 thread_local! {
     static BUTTON: Cell<Button> = const { Cell::new(Button::Up) };
@@ -177,6 +183,15 @@ fn later(m: u32, c: Click) {
     }
 }
 
+/// So many times further than a click may move.
+fn far(p: POINT, c: &Click, times: i32) -> bool {
+    let (x, y) = unsafe { (GetSystemMetrics(SM_CXDRAG), GetSystemMetrics(SM_CYDRAG)) };
+    (p.x - c.x).abs() > x * times || (p.y - c.y).abs() > y * times
+}
+/// The button that draws a frame, down and up. Windows exchanges them for whoever wants that, here too.
+fn drawer() -> (MOUSE_EVENT_FLAGS, MOUSE_EVENT_FLAGS) {
+    if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 { (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP) } else { (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP) }
+}
 unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         let m = w.0 as u32;
@@ -212,8 +227,16 @@ unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     let _ = PostThreadMessageW(GetCurrentThreadId(), DROP, WPARAM(0), LPARAM(0));
                     return LRESULT(1);
                 }
-                // Dragging nothing is a click as well.
-                (WM_MOUSEMOVE, Button::Down(c, n, t)) if ITEM.load(SeqCst) == n && e.time.wrapping_sub(t) >= HELD && ((e.pt.x - c.x).abs() > GetSystemMetrics(SM_CXDRAG) * 2 || (e.pt.y - c.y).abs() > GetSystemMetrics(SM_CYDRAG) * 2) => {
+                (WM_RBUTTONUP, Button::Frame(c)) => {
+                    BUTTON.set(Button::Up);
+                    later(FRAMED, c);
+                    return LRESULT(1);
+                }
+                (WM_MOUSEMOVE, Button::Down(c, n, t)) if c.root != 0 && !c.tree && BARE.load(SeqCst) == n && far(e.pt, &c, if e.time.wrapping_sub(t) >= HELD { 2 } else { 6 }) => {
+                    BUTTON.set(Button::Frame(c));
+                    later(FRAME, c);
+                }
+                (WM_MOUSEMOVE, Button::Down(c, n, t)) if ITEM.load(SeqCst) == n && e.time.wrapping_sub(t) >= HELD && far(e.pt, &c, 2) => {
                     BUTTON.set(Button::Late);
                     later(DRAG, c);
                 }
@@ -258,7 +281,7 @@ fn looker() -> Sender<(u32, POINT)> {
         let Ok(ui) = CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_ALL) else { return };
         let item = |p: POINT| -> windows::core::Result<bool> {
             let up = ui.ControlViewWalker()?;
-            let mut e = ui.ElementFromPoint(p)?;
+            let mut e = crate::context::element(&ui, p)?;
             for _ in 0..6 {
                 let k = e.CurrentControlType()?;
                 if [UIA_ListItemControlTypeId, UIA_DataItemControlTypeId, UIA_TreeItemControlTypeId].contains(&k) {
@@ -272,8 +295,10 @@ fn looker() -> Sender<(u32, POINT)> {
             Ok(false)
         };
         for (n, p) in rx {
-            if item(p).unwrap_or(false) {
-                ITEM.store(n, SeqCst);
+            match item(p) {
+                Ok(true) => ITEM.store(n, SeqCst),
+                Ok(false) => BARE.store(n, SeqCst),
+                Err(_) => {}
             }
         }
     });
@@ -316,6 +341,23 @@ pub fn start(post: Post<Click>, every: u32) {
                     }
                     BUTTON.set(Button::Up);
                 }
+                FRAME => {
+                    let c = Box::from_raw(m.lParam.0 as *mut Click);
+                    let mut now = POINT::default();
+                    let _ = GetCursorPos(&mut now);
+                    send(&[(drawer().0, c.x, c.y), (MOUSEEVENTF_MOVE, now.x, now.y)]);
+                }
+                FRAMED => {
+                    let c = *Box::from_raw(m.lParam.0 as *mut Click);
+                    let mut now = POINT::default();
+                    let _ = GetCursorPos(&mut now);
+                    send(&[(drawer().1, now.x, now.y)]);
+                    // The menu is about what was chosen, wherever the pointer is.
+                    crate::util::thread("framed", move || {
+                        std::thread::sleep(Duration::from_millis(60));
+                        tell(Click { x: now.x, y: now.y, keys: true, framed: true, ..c });
+                    });
+                }
                 DROP => {
                     let mut now = POINT::default();
                     let _ = GetCursorPos(&mut now);
@@ -335,6 +377,11 @@ pub fn start(post: Post<Click>, every: u32) {
                     DispatchMessageW(&m);
                 }
             }
+        }
+        if matches!(BUTTON.replace(Button::Up), Button::Frame(_)) {
+            let mut now = POINT::default();
+            let _ = GetCursorPos(&mut now);
+            send(&[(drawer().1, now.x, now.y)]);
         }
         let _ = UnhookWindowsHookEx(hook);
         if let Ok(k) = keys {

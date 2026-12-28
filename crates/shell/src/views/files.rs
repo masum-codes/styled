@@ -153,6 +153,17 @@ pub fn cells(f: &Files, w: f32) -> Cells {
     }
     Cells { at, heads, total: y + FOOT, across }
 }
+/// Whether this point of the scrolled part is on a file, but on neither its name nor its picture.
+pub fn bare(f: &Files, c: Rect, x: f32, y: f32) -> bool {
+    if f.home() {
+        return false;
+    }
+    if f.rows() {
+        let (d, k, s) = widths(f, c.w);
+        return x > c.right() - 11.0 - d - k - s;
+    }
+    y < c.y + 71.0 && (x - c.cx()).abs() > 36.0
+}
 /// The scrolled part on the page.
 pub fn area(f: &Files, page: Rect) -> Rect {
     let mut a = page;

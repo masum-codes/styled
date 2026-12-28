@@ -64,6 +64,7 @@ pub enum What {
     /// The second bar.
     TopBar,
     /// The layouts for a window that is being dragged.
+    Zones,
     Settings(Page),
     Welcome(u8),
 }
@@ -149,6 +150,15 @@ pub enum Page {
 }
 impl Page {
     pub const ALL: [Page; 14] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Widgets, Page::Windows, Page::Search, Page::Alerts, Page::Keys, Page::Speech, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+}
+
+/// A window that is dragged is over the layouts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Zone {
+    pub monitor: isize,
+    /// The layout and its part under the pointer, and where that would take the window.
+    pub at: Option<(usize, usize)>,
+    pub to: Option<styled_platform::wins::Landing>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -699,6 +709,8 @@ pub struct State {
     pub call: Option<os::notify::Note>,
     /// The window it rings in, when there is no notification of it.
     pub ringing: Option<isize>,
+    /// The layouts are offered on this screen.
+    pub zone: Option<Zone>,
     /// It has been answered; `call` says who it is.
     pub talk: Option<os::calls::Talk>,
     /// The call that was opened from here, so its ringing is over for us.
@@ -848,6 +860,7 @@ impl State {
             toast: None,
             call: None,
             ringing: None,
+            zone: None,
             talk: None,
             answered: None,
             code: None,

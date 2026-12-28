@@ -126,9 +126,9 @@ pub fn run(args: &[String]) -> Result<()> {
 
 fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     if name == "settings-windows" {
-        use styled_core::zones::{Member, Set};
+        use styled_core::zones::{Member, Set, LAYOUTS};
         let ids: Vec<String> = st.apps.iter().take(3).map(|a| a.id.clone()).collect();
-        let windows = ids.into_iter().map(|app| Member { app, part: [0.0, 0.0, 1.0, 1.0], ..Default::default() }).collect();
+        let windows = ids.into_iter().zip(LAYOUTS[3]).map(|(app, part)| Member { app, part: *part, ..Default::default() }).collect();
         st.cfg.windows.sets = vec![Set { name: "Work".into(), windows }];
     }
     let page = |s: &str| Page::ALL.into_iter().find(|p| format!("{p:?}").to_lowercase() == s);
@@ -208,6 +208,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "switcher" => What::Switcher,
+        "zones" => {
+            st.zone = Some(Zone { monitor: 0, at: Some((3, 1)), to: None });
+            What::Zones
+        }
         "files" | "files-list" | "files-look" | "files-home" | "files-find" => {
             use crate::views::files::Files;
             use styled_platform::folder::Item;

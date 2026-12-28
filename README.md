@@ -89,7 +89,7 @@ which you add yourself in *Settings → Voice typing*.
 
 ### The rest
 
-- **Window sets**: windows that belong together can be saved and opened again, each in its place.
+- **Window layouts**: drag a window to the top of the screen and drop it on a part of a layout. A set of windows can be saved and opened again, each in its place.
 - **Alt+Tab** with live windows: type to filter, press a number to jump.
 - **Right-click menus** of the desktop and of files in the same style.
 - **AI plan limits** of Claude, Codex, Antigravity and [anything else](#limits-from-anywhere), one small ring each.

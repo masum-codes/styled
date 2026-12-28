@@ -6,6 +6,16 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
+## 1.0.6
+
+- The layouts for a window that is dragged to the top of the screen are back, with their two switches under Settings, Window layouts.
+- While they are on, the layouts bar of Windows stays away, also below the top bar, where it used to look out.
+- File explorer: hold the right button and draw a frame to choose files, from anywhere; their menu opens when you let go. With the left
+  button it can begin beside a name too: on the date, the type or the size, or next to the picture.
+- The same frame can be drawn with the right button on the desktop and in the File Explorer of Windows.
+- A right click on an icon of the desktop is always about that icon; it could be taken for one on the empty desktop.
+- The icons of the desktop begin below the top bar again when it is set to hide for windows.
+
 ## 1.0.5
 
 - The top bar can slide out of the way when a window reaches it, or only when one fills the screen: two switches under Settings, Bar. It

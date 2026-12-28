@@ -37,6 +37,9 @@ pub struct Click {
     pub tree: bool,
     /// By the keyboard: it is about what is chosen, and the point is only a place for the menu.
     pub keys: bool,
+    /// A frame was drawn around files. It is about these too, but the menu opens where the button was let go.
+    #[serde(default)]
+    pub framed: bool,
     /// With Shift there is more to choose from.
     pub shift: bool,
 }
@@ -309,6 +312,32 @@ fn branch(b: &IShellBrowser, c: &Click) -> Result<Option<IShellItem>> {
     }
 }
 
+/// What is at this point of the screen. Our own windows lie over everything and let every click through, but UI Automation
+/// may find them all the same. Then the window that would get the click is asked.
+pub(crate) fn element(ui: &IUIAutomation, p: POINT) -> Result<IUIAutomationElement> {
+    unsafe {
+        let e = ui.ElementFromPoint(p)?;
+        if !e.CurrentClassName().is_ok_and(|n| n.to_string().starts_with("Styled")) {
+            return Ok(e);
+        }
+        let mut raw = std::ptr::null_mut();
+        AccessibleObjectFromWindow(WindowFromPoint(p), OBJID_CLIENT.0 as u32, &IAccessible::IID, &mut raw)?;
+        let mut a = IAccessible::from_raw(raw);
+        for _ in 0..12 {
+            let v = a.accHitTest(p.x, p.y)?;
+            let inner = &v.Anonymous.Anonymous;
+            if inner.vt == VT_DISPATCH {
+                let Some(next) = inner.Anonymous.pdispVal.as_ref().and_then(|d| d.cast::<IAccessible>().ok()) else { break };
+                a = next;
+            } else {
+                let child = if inner.vt == VT_I4 { inner.Anonymous.lVal } else { 0 };
+                return ui.ElementFromIAccessible(&a, child);
+            }
+        }
+        ui.ElementFromIAccessible(&a, 0)
+    }
+}
+
 enum Under {
     Item,
     Nothing,
@@ -325,7 +354,7 @@ fn pick(c: &mut Click, view: &IFolderView2) -> Result<Under> {
             // Nothing is done to a file that nobody sees.
             let hidden = view.GetCurrentFolderFlags().unwrap_or(0) & FWF_NOICONS.0 as u32 != 0;
             let some = !hidden && view.ItemCount(SVGIO_SELECTION).unwrap_or(0) > 0;
-            if let (true, Ok(r)) = (some, ui.GetFocusedElement().and_then(|e| e.CurrentBoundingRectangle())) {
+            if let (true, Ok(r)) = (some && !c.framed, ui.GetFocusedElement().and_then(|e| e.CurrentBoundingRectangle())) {
                 if r.right > r.left && r.bottom - r.top < 400 {
                     (c.x, c.y) = (r.left + ((r.right - r.left) / 2).min(60), r.top + (r.bottom - r.top) * 2 / 3);
                 }
@@ -343,7 +372,7 @@ fn pick(c: &mut Click, view: &IFolderView2) -> Result<Under> {
             return Err(E_FAIL.into());
         }
         let ui: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_ALL)?;
-        let mut e = ui.ElementFromPoint(p)?;
+        let mut e = element(&ui, p)?;
         let up = ui.ControlViewWalker()?;
         for _ in 0..6 {
             let kind = e.CurrentControlType()?;
