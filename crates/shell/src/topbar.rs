@@ -42,6 +42,9 @@ pub struct TopBar {
     /// Its menu was open when the mark was pressed, so that click only closes it.
     shut: bool,
     seen: bool,
+    /// Out of sight above the edge, and when its window can go too.
+    away: bool,
+    gone_at: Option<Instant>,
 }
 
 impl TopBar {
@@ -72,6 +75,8 @@ impl TopBar {
                 press: None,
                 shut: false,
                 seen: true,
+                away: false,
+                gone_at: None,
                 m: m.clone(),
             })
         };
@@ -136,6 +141,7 @@ impl TopBar {
         if let Some(s) = &mut self.bar {
             s.page.turn(&cx, menu)?;
             s.glass.bare(!st.cfg.top.background)?;
+            s.glass.lift(up(self.away, r, k), None)?;
         }
         let p = px(r, k);
         let v = vec![(p.x as i32, p.y as i32, p.right() as i32, p.bottom() as i32, (views::radius(st, &What::TopBar, r.h) * k) as i32)];
@@ -154,12 +160,37 @@ impl TopBar {
         let height = (st.cfg.top_height() * self.base).round() as i32;
         self.strip.get_or_insert_with(|| Strip::new(self.show, win::STRIP)).set(&self.m, true, height);
     }
-    /// Not over what is full screen.
-    fn appear(&mut self, on: bool) {
-        if std::mem::replace(&mut self.seen, on) != on {
-            win::visible(self.show, on);
-            win::visible(self.input, on);
+    /// The part of the screen it is on: `left, top, right, bottom`.
+    pub fn area(&self, st: &State) -> (i32, i32, i32, i32) {
+        let (r, m) = (px(self.place(st), self.scale()), &self.m);
+        (m.x + r.x as i32, m.y, m.x + r.right() as i32, m.y + r.bottom() as i32)
+    }
+    /// Not over what is full screen, there it goes at once. `away`: a window has reached it, so it slides out.
+    fn appear(&mut self, st: &State, motion: Motion, on: bool, away: bool) {
+        let (seen, was) = (std::mem::replace(&mut self.seen, on), std::mem::replace(&mut self.away, away));
+        if (seen, was) == (on, away) {
+            return;
         }
+        let spring = if !on || !seen { None } else if away { motion.retreat() } else { motion.panel() };
+        let to = up(away, self.place(st), self.scale());
+        if let Some(s) = &self.bar {
+            let _ = s.glass.lift(to, spring);
+        }
+        self.gone_at = None;
+        if on && away && spring.is_some() {
+            self.gone_at = Some(Instant::now() + motion.popover() * 2);
+        } else {
+            win::visible(self.show, on && !away);
+        }
+        win::visible(self.input, on && !away);
+    }
+    /// Its window goes once nothing of it can be seen any more.
+    fn tick(&mut self, now: Instant) -> Option<Instant> {
+        if self.gone_at.is_some_and(|t| t <= now) {
+            self.gone_at = None;
+            win::visible(self.show, false);
+        }
+        [self.gone_at, self.bar.as_mut().and_then(|s| s.tick(now))].into_iter().flatten().min()
     }
     fn point(&mut self, st: &State, motion: Motion, at: Option<(f32, f32)>) {
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.base * self.zoom, lens: &self.lens };
@@ -179,6 +210,10 @@ impl TopBar {
             }
         }
     }
+}
+/// How far it is moved up: with its shadow over the edge, or not at all.
+fn up(away: bool, r: Rect, scale: f32) -> f32 {
+    if away { -((r.bottom() + 28.0) * scale).round() } else { 0.0 }
 }
 impl Drop for TopBar {
     fn drop(&mut self) {
@@ -223,16 +258,16 @@ impl App {
         self.tops.iter_mut().all(|t| t.refresh(&self.st, self.motion, menu == Some(t.m.id), dirty).is_ok())
     }
     pub fn reserve_top(&mut self) {
-        let on = !self.run.trial;
+        let on = !self.run.trial && !self.st.cfg.top.leaves();
         self.tops.iter_mut().for_each(|t| t.reserve(&self.st, on));
     }
     pub fn aside_top(&mut self) {
         for t in &mut self.tops {
-            t.appear(!self.game && !self.covered.contains(&t.m.id));
+            t.appear(&self.st, self.motion, !self.game && !self.covered.contains(&t.m.id), self.top_reached.contains(&t.m.id));
         }
     }
     pub fn tick_top(&mut self, now: Instant) -> Option<Instant> {
-        self.tops.iter_mut().filter_map(|t| t.bar.as_mut()?.tick(now)).min()
+        self.tops.iter_mut().filter_map(|t| t.tick(now)).min()
     }
     /// The part of it that opens this, so that a shortcut opens it there too.
     pub fn top_button(&self, monitor: isize, what: &What) -> Option<Rect> {

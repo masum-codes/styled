@@ -230,7 +230,7 @@ pub struct Painter<'a> {
     pub size: (f32, f32),
     /// How round corners are; 1 is what the drawing asks for, 0 is square. Circles stay circles.
     pub corners: f32,
-    /// Text and glyphs one step bolder than asked for.
+    /// Text one step bolder than asked for. Glyphs stay as they are.
     pub heavy: bool,
     /// What can be seen of the area; anything outside is not worth drawing.
     seen: Rect,
@@ -455,7 +455,7 @@ impl<'a> Painter<'a> {
         }
         let Some(b) = self.brush(col) else { return };
         unsafe {
-            let Ok(f) = self.gfx.shared.format(size, if self.heavy { 700 } else { 400 }, Align::Center, false, true) else { return };
+            let Ok(f) = self.gfx.shared.format(size, 400, Align::Center, false, true) else { return };
             let mut buf = [0u16; 2];
             let grow = a.inset(-size, -size);
             self.dc.DrawText(glyph.encode_utf16(&mut buf), &f, &r(grow), &b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);

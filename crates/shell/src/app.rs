@@ -277,6 +277,8 @@ pub struct App {
     /// Screens covered by something that is full screen, and those where a window reaches the bar.
     pub covered: Vec<isize>,
     reached: Vec<isize>,
+    /// Those where a window reaches the bar at the top, and it leaves then.
+    pub top_reached: Vec<isize>,
     /// The main screen has a maximised window on it.
     pub zoomed: bool,
     /// Screens with a maximised window, where only the Windows key brings the hidden bar.
@@ -432,6 +434,7 @@ impl App {
             tray_menu: None,
             covered: vec![],
             reached: vec![],
+            top_reached: vec![],
             zoomed: false,
             sealed: vec![],
             revealed: None,
@@ -613,7 +616,8 @@ impl App {
                 s.vanish(vanished);
             }
         }
-        self.st.isle_under = self.zoomed && self.st.cfg.island.yields && !self.st.cfg.docked() && ![&self.shown.panel, &self.shown.under].into_iter().flatten().any(|p| matches!(p.what, What::Settings(_)));
+        let under = if self.st.cfg.docked() { self.top_reached.contains(&self.st.main) } else { self.zoomed && self.st.cfg.island.yields };
+        self.st.isle_under = under && ![&self.shown.panel, &self.shown.under].into_iter().flatten().any(|p| matches!(p.what, What::Settings(_)));
         for s in &mut self.screens {
             failed |= s.refresh(&self.st, self.motion, &self.shown, dirty).is_err();
         }
@@ -1945,7 +1949,7 @@ impl App {
     pub fn reserve(&mut self) {
         let c = &self.st.cfg;
         os::caught::CATCH.store(c.general.files && (!self.run.trial || std::env::var("STYLED_TEST").is_ok_and(|v| v == "caught")), Relaxed);
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered || c.island.on && c.island.yields, Relaxed);
+        wins::FOLLOW.store(c.bar.hide == Hide::Covered || c.island.on && c.island.yields || c.top.leaves() && c.top_height() > 0.0, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
@@ -2045,7 +2049,16 @@ impl App {
         let front = wins::foreground();
         let mut covered: Vec<isize> = vec![];
         self.reached.clear();
+        let mut above = vec![];
         for s in &self.screens {
+            let top = &self.st.cfg.top;
+            if let Some(t) = self.tops.iter().find(|t| t.m.id == s.m.id && top.leaves()) {
+                let area = t.area(&self.st);
+                let there = |w: &wins::Win| top.hides && wins::reaches(w.hwnd, s.m.id, area) || top.hides_full && w.monitor == s.m.id && wins::maximized(w.hwnd);
+                if self.st.wins.iter().any(|w| !w.minimized && there(w)) {
+                    above.push(s.m.id);
+                }
+            }
             let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
             if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
                 self.reached.push(s.m.id);
@@ -2107,6 +2120,11 @@ impl App {
             }
         }
         self.covered = covered;
+        if above != self.top_reached {
+            // The island in its middle goes with it.
+            self.top_reached = above;
+            self.dirty |= topic::VIEW;
+        }
         self.aside();
         self.banners();
     }
@@ -3053,6 +3071,10 @@ impl App {
         }
         if was.general.settings != now.general.settings {
             self.style_windows();
+        }
+        if (was.top.hides, was.top.hides_full, was.top_height()) != (now.top.hides, now.top.hides_full, now.top_height()) && !matches!(self.grab, crate::input::Grab::Slide(..)) {
+            self.reserve();
+            self.look_around();
         }
         if was.top != now.top || was.bar.edge != now.bar.edge || was.docked() != now.docked() {
             self.build_top();

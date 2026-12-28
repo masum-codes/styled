@@ -397,6 +397,8 @@ fn rows(l: &mut List, p: Page) {
             if cfg.top_height() > 0.0 {
                 l.toggle(tr("Island in the top bar"), tr("The dynamic island in the middle of it. Off, there is none"), cfg.island.on, |c| c.island.on ^= true);
                 l.toggle(tr("Background"), tr("Off, only the signs and the words are left"), t.background, |c| c.top.background ^= true);
+                l.toggle(tr("Hide it when a window reaches it"), tr("It comes back when the window is gone"), t.hides, |c| c.top.hides ^= true);
+                l.toggle(tr("Hide it when a window fills the screen"), tr("Only for maximised windows"), t.hides_full, |c| c.top.hides_full ^= true);
                 let share = |v: f32, r: (f32, f32)| (v - r.0) / (r.1 - r.0);
                 for (name, sub, at, says, slide) in [
                     (tr("Height"), tr("Everything in it grows along"), share(t.height, Top::HEIGHT), format!("{} px", t.height as u32), Slide::TopHeight),

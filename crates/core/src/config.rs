@@ -215,10 +215,18 @@ pub struct Top {
     pub width: f32,
     /// The glass. Without it there are only signs and words.
     pub background: bool,
+    /// It leaves when a window reaches it, instead of keeping the windows below it.
+    pub hides: bool,
+    /// The same, but only for a window that fills the screen.
+    pub hides_full: bool,
     /// What it shows. That is not on the other bar then.
     pub items: Vec<Piece>,
 }
 impl Top {
+    /// Whether it ever leaves. Otherwise windows end below it.
+    pub fn leaves(&self) -> bool {
+        self.hides || self.hides_full
+    }
     pub const HEIGHT: (f32, f32) = (24.0, 56.0);
     pub const WIDTH: (f32, f32) = (0.5, 1.0);
     fn repair(&mut self) {
@@ -231,7 +239,7 @@ impl Top {
 }
 impl Default for Top {
     fn default() -> Self {
-        Self { on: false, height: 32.0, width: 1.0, background: true, items: vec![Piece::App, Piece::Weather, Piece::Wifi, Piece::Sound, Piece::Battery, Piece::Notifications, Piece::Clock] }
+        Self { on: false, height: 32.0, width: 1.0, background: true, hides: false, hides_full: false, items: vec![Piece::App, Piece::Weather, Piece::Wifi, Piece::Sound, Piece::Battery, Piece::Notifications, Piece::Clock] }
     }
 }
 impl Config {
@@ -913,6 +921,7 @@ mod tests {
         let c = |s: &str| Config::parse(s);
         assert_eq!(c("").top_height(), 0.0, "only for who wants it");
         assert_eq!(c("[top]\non = true").top_height(), 32.0);
+        assert!(!c("[top]\non = true").top.leaves() && c("[top]\nhides_full = true").top.leaves(), "always there, unless somebody wants it otherwise");
         assert!(c("[top]\non = true").docked() && !c("").docked() && !c("[top]\non = true\n[island]\non = false").docked());
         assert_eq!(c("[top]\non = true\nheight = 500.0\nwidth = 0.1").top, Top { on: true, height: 56.0, width: 0.5, ..Top::default() });
         assert_eq!(c("[top]\non = true\n[bar]\nedge = \"top\"").top_height(), 0.0, "not two at one edge");

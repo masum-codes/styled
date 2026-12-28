@@ -1206,3 +1206,7 @@ Lock screen = Zablokuj ekran
 Island in the top bar = Wyspa na górnym pasku
 The dynamic island in the middle of it. Off, there is none = Dynamiczna wyspa pośrodku. Po wyłączeniu nie ma jej wcale
 It is in the middle of the top bar. = Jest pośrodku górnego paska.
+Hide it when a window reaches it = Chowaj go, gdy dosięga go okno
+It comes back when the window is gone = Wraca, gdy okno zniknie
+Hide it when a window fills the screen = Chowaj go, gdy okno zajmuje cały ekran
+Only for maximised windows = Tylko dla zmaksymalizowanych okien
