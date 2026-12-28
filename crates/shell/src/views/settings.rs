@@ -860,9 +860,6 @@ fn rings(l: &mut List) {
 /// Windows side by side, and sets of them.
 fn layouts(l: &mut List, st: &State) {
     let w = &st.cfg.windows;
-    l.section(tr("While you drag a window"));
-    l.toggle(tr("Offer layouts at the top"), tr("Drag a window to the top of the screen and let it go on a part. Replaces the bar of Windows"), w.panel, |c| c.windows.panel ^= true);
-    l.toggle(tr("Space between windows"), tr("Leaves a little of the wallpaper in sight"), w.gap, |c| c.windows.gap ^= true);
     l.section(tr("Windows that belong together"));
     l.field(tr("Name"), tr("Without one it gets the names of the apps"), Field::Layout, tr("Work"));
     l.button(tr("Save these windows"), tr("All that you can see now, each with its place"), tr("Save"), Act::KeepSet);

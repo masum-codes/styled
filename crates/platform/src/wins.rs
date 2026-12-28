@@ -349,14 +349,8 @@ pub fn move_to(h: isize, l: &Landing) -> bool {
         true
     }
 }
-/// Where a window is with its invisible edges, and whether it fills the screen.
-pub fn frame(h: isize) -> Option<(Rect, bool)> {
-    let mut r = RECT::default();
-    unsafe { GetWindowRect(hwnd(h), &mut r).ok()? };
-    Some((from(r), maximized(h)))
-}
 /// Whether its size can be changed.
-pub fn stretches(h: isize) -> bool {
+fn stretches(h: isize) -> bool {
     WINDOW_STYLE(unsafe { GetWindowLongW(hwnd(h), GWL_STYLE) } as u32).contains(WS_THICKFRAME)
 }
 /// The part of a screen that is free for windows, on the desktop.
@@ -563,9 +557,6 @@ pub enum Change {
     List,
     /// This window was put away.
     Minimized(isize),
-    /// Somebody has taken hold of a window, to move it or to change its size, and has let go of it again.
-    Taken(isize),
-    Dropped(isize),
     /// Another process took the foreground.
     Foreground,
     /// The same, and it is the Start menu of Windows.
@@ -638,9 +629,6 @@ pub fn watch(post: Post<Change>) {
                 if is_start(h.0 as isize) { Change::Start } else { Change::Foreground }
             }
             EVENT_SYSTEM_MINIMIZESTART => Change::Minimized(h.0 as isize),
-            EVENT_SYSTEM_MOVESIZESTART => Change::Taken(h.0 as isize),
-            // It may be on another screen now, which changes the list.
-            EVENT_SYSTEM_MOVESIZEEND => Change::Dropped(h.0 as isize),
             EVENT_OBJECT_LOCATIONCHANGE => {
                 let now = Instant::now();
                 if unsafe { GetAncestor(h, GA_ROOT) } != h || MOVED.get().is_some_and(|t| now - t < MOVES) {
@@ -723,7 +711,7 @@ pub fn watch(post: Post<Change>) {
         for (a, b) in [
             (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
             (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
-            (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND),
+            (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
             (EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW),
         ] {

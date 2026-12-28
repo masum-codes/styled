@@ -66,7 +66,6 @@ pub enum Tick {
     /// Is the window on the pointer still wanted there?
     Haul,
     /// Where is the window that another program is moving?
-    Drag,
     /// Is a window where it was put?
     Settle,
     /// The pointer has left the dynamic island.
@@ -313,7 +312,6 @@ pub struct App {
     /// Apps being started, the windows each had before, how many dives are left, and how long its window is awaited.
     starting: Vec<(String, Vec<isize>, u32, Instant)>,
     /// A window that another program is moving, those on their way to a place, and those of a set that have not come yet.
-    pub drag: Option<crate::arrange::Drag>,
     pub putting: Vec<(isize, wins::Landing, u8)>,
     pub coming: Option<crate::arrange::Coming>,
     covers: Vec<Cover>,
@@ -454,7 +452,6 @@ impl App {
             failed: 0,
             tray_click: None,
             starting: vec![],
-            drag: None,
             putting: vec![],
             coming: None,
             covers: vec![],
@@ -783,7 +780,6 @@ impl App {
                 }
             }
             Tick::Haul => self.haul(),
-            Tick::Drag => self.follow_drag(),
             Tick::Settle => self.settle_windows(),
             Tick::Look => {
                 self.look_around();
@@ -1470,11 +1466,6 @@ impl App {
             Msg::Desk(c) => self.desk_click(c),
             Msg::DeskMenu(a) => self.desk_menu(a),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
-            Msg::Windows(wins::Change::Taken(h)) => self.drag_starts(h),
-            Msg::Windows(wins::Change::Dropped(h)) => {
-                self.drag_ends(h);
-                self.after(Tick::Windows, 40);
-            }
             Msg::Windows(wins::Change::Minimized(h)) => {
                 self.slip(h);
                 self.after(Tick::Windows, 40);
@@ -2171,7 +2162,7 @@ impl App {
                 away,
                 revealed: self.revealed == Some(id) || self.called.is_some_and(|c| c.0 == id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
-                middle: panel == Some(true) || cargo || self.st.volume_shows() || self.st.zone.as_ref().is_some_and(|z| z.monitor == id) || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
+                middle: panel == Some(true) || cargo || self.st.volume_shows() || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 news: pointed || shot || self.news(full),
             });
             if s.side != side {
