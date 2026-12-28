@@ -6,6 +6,10 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
+## 1.0.8
+
+- The dynamic island, the pointer's hints and other low pieces of glass have a soft shadow, instead of a dark band below them.
+
 ## 1.0.7
 
 - The wheel over the sound widget changes the volume wherever the pointer rests on it, and shows how loud it is. So it does over the top bar, always.

@@ -41,9 +41,19 @@ pub enum Backdrop {
     Solid,
 }
 
+/// The shadow of glass, once for high pieces and once for low ones. A picture of it whose corners do not fit into
+/// the height gets squeezed, and its dark middle would come out below the glass.
+#[derive(Clone)]
+pub struct Shadow {
+    high: CompositionNineGridBrush,
+    low: CompositionNineGridBrush,
+    /// Less high than this is low.
+    from: f32,
+}
+
 pub struct GlassStyle {
     pub backdrop: Backdrop,
-    pub shadow: CompositionNineGridBrush,
+    pub shadow: Shadow,
     pub shadow_reach: f32,
     /// How round corners are, 1 as designed.
     pub round: f32,
@@ -53,16 +63,21 @@ impl GlassStyle {
     /// The opacity of `shadow` is its strength.
     pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, shadow: Color, round: f32) -> Result<GlassStyle> {
         let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale * round).round());
-        let inset = reach + corner;
-        let n = (inset * 2.0) as u32 + 2;
-        let px = shadow_pixels(n, reach, corner, shadow);
-        let layer = gfx.layer()?;
-        layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
-        layer.stretch()?;
-        let nine = gfx.compositor.CreateNineGridBrush()?;
-        nine.SetInsets(inset)?;
-        nine.SetSource(layer.brush())?;
-        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach, round })
+        let picture = |corner: f32, shadow: Color| -> Result<CompositionNineGridBrush> {
+            let inset = reach + corner;
+            let n = (inset * 2.0) as u32 + 2;
+            let px = shadow_pixels(n, reach, corner, shadow);
+            let layer = gfx.layer()?;
+            layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
+            layer.stretch()?;
+            let nine = gfx.compositor.CreateNineGridBrush()?;
+            nine.SetInsets(inset)?;
+            nine.SetSource(layer.brush())?;
+            Ok(nine)
+        };
+        // What is small does not float as high, so its shadow is weaker, too.
+        let low = picture((10.0 * scale * round).round(), shadow.alpha(shadow.a * 0.5))?;
+        Ok(GlassStyle { backdrop, shadow: Shadow { high: picture(corner, shadow)?, low, from: 2.0 * corner }, shadow_reach: reach, round })
     }
 }
 
@@ -122,6 +137,8 @@ pub struct Glass {
     life: Cell<f32>,
     /// How far the shadow reaches, and its colour.
     shade: Cell<(f32, Color)>,
+    /// The two pictures of it, and whether that for low glass is in use.
+    falls: RefCell<Option<(Shadow, Option<bool>)>>,
     opened: RefCell<Option<(Mouth, f32, Vec<Visual>)>>,
 }
 
@@ -292,6 +309,7 @@ impl Glass {
             live: Cell::new(false),
             life: Cell::new(1.0),
             shade: Cell::new((0.0, Color::BLACK)),
+            falls: RefCell::new(None),
             opened: RefCell::new(None),
         })
     }
@@ -316,7 +334,22 @@ impl Glass {
     /// Only another shadow.
     pub fn darken(&self, s: &GlassStyle, colour: Color) -> Result<()> {
         self.shade.set((s.shadow_reach, colour));
-        self.shadow.SetBrush(&s.shadow)
+        self.falls.replace(Some((s.shadow.clone(), None)));
+        self.fall()
+    }
+    /// Take the shadow that fits how high the glass is going to be.
+    fn fall(&self) -> Result<()> {
+        let h = self.target().rect.h;
+        let mut falls = self.falls.borrow_mut();
+        let Some((s, now)) = falls.as_mut() else { return Ok(()) };
+        let low = h > 0.0 && h < s.from;
+        if now.replace(low) == Some(low) {
+            return Ok(());
+        }
+        self.shadow.SetBrush(if low { &s.low } else { &s.high })?;
+        let r = self.shade.get().0;
+        let down = (r * if low { 0.09 } else { 0.18 }).round();
+        self.shadow.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {down}, 0)")))?)
     }
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
@@ -380,9 +413,8 @@ impl Glass {
         }
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
 
-        self.shadow.SetBrush(&s.shadow)?;
+        self.darken(s, p.shadow)?;
         let r = s.shadow_reach;
-        self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
     }
 
@@ -667,7 +699,8 @@ impl Glass {
             }
             drive(&self.gfx.compositor, &self.props, NAMES[i], a, target[i], spring, now)?;
         }
-        Ok(())
+        drop(vals);
+        self.fall()
     }
     /// Where it is on screen right now.
     pub fn shape(&self, now: Instant) -> Shape {
