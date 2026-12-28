@@ -141,6 +141,7 @@ pub struct Config {
     pub island: Dynamic,
     pub speech: SpeechCfg,
     pub widgets: Widgets,
+    pub windows: crate::zones::Windows,
     pub keys: crate::keys::Keys,
 }
 
@@ -687,6 +688,7 @@ impl Config {
             island: section(&t, "island"),
             speech: section(&t, "speech"),
             widgets: section(&t, "widgets"),
+            windows: section(&t, "windows"),
             keys: section(&t, "keys"),
         };
         c.repair();
@@ -716,6 +718,7 @@ impl Config {
     }
     pub fn repair(&mut self) {
         self.widgets.repair();
+        self.windows.repair();
         if crate::tongue::language(&self.general.language).is_none() {
             self.general.language = "auto".into();
         }

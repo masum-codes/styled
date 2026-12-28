@@ -29,6 +29,7 @@ pub fn page(p: Page) -> (char, &'static str) {
         Page::Bar => (g::APPS, tr("Bar")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Widgets => (g::GRID, tr("Widgets")),
+        Page::Windows => (g::LAYOUT, tr("Window layouts")),
         Page::Search => (g::SEARCH, tr("Start and search")),
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Keys => (g::KEYBOARD, tr("Keyboard shortcuts")),
@@ -52,8 +53,10 @@ pub fn draw(ui: &mut Ui, p: Page) {
     ui.field(nav.cut_top(34.0), Field::Setting, tr("Search settings"), Some(g::SEARCH), 13.0);
     nav.cut_top(8.0);
     let words = words(ui.st);
+    // All of them fit, however low the panel is.
+    let step = (nav.h / Page::ALL.len() as f32).min(37.0);
     for x in Page::ALL {
-        let r = nav.cut_top(37.0).inset(0.0, 1.0);
+        let r = nav.cut_top(step).inset(0.0, 1.0);
         let on = x == p && words.is_empty();
         let (gl, name) = page(x);
         if on {
@@ -589,6 +592,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Speech => speech(l),
         Page::Widgets => gadgets(l, st),
+        Page::Windows => layouts(l, st),
         Page::Ai => {
             l.section(tr("Where the numbers come from"));
             match st.found.t3 {
@@ -690,7 +694,8 @@ fn rows(l: &mut List, p: Page) {
             let title = format!("{} {}", tr("Version"), Version::own());
             let last = || u.looked.map_or(String::new(), |t| format!("{} {}", tr("looked at"), st.clock(minutes(t))));
             match (&u.stage, u.newer()) {
-                (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
+                (Stage::Fetching(part), _) => drop(l.row(&title, &format!("{} · {:.0}%", tr("Fetching the new version"), part * 100.0), 0.0)),
+                (Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
                 (stage, Some(r)) => {
                     let (sub, label) = match stage {
                         Stage::Failed(e) => (e.clone(), tr("Try again")),
@@ -777,6 +782,30 @@ fn gadgets(l: &mut List, st: &State) {
             l.ui.button(r.center(r.w, 32.0), None, size_name(*e), Kind::Normal, Act::Set(add)).detail = format!("{}, {}", tr("Add"), name(*k));
         }
     }
+}
+
+/// Windows side by side, and sets of them.
+fn layouts(l: &mut List, st: &State) {
+    let w = &st.cfg.windows;
+    l.section(tr("While you drag a window"));
+    l.toggle(tr("Offer layouts at the top"), tr("Drag a window to the top of the screen and let it go on a part. Replaces the bar of Windows"), w.panel, |c| c.windows.panel ^= true);
+    l.toggle(tr("Space between windows"), tr("Leaves a little of the wallpaper in sight"), w.gap, |c| c.windows.gap ^= true);
+    l.section(tr("Windows that belong together"));
+    l.field(tr("Name"), tr("Without one it gets the names of the apps"), Field::Layout, tr("Work"));
+    l.button(tr("Save these windows"), tr("All that you can see now, each with its place"), tr("Save"), Act::KeepSet);
+    for s in &w.sets {
+        let mut apps: Vec<String> = s.windows.iter().map(|m| st.app_name(&m.app)).collect();
+        apps.dedup();
+        let open = tr("Open");
+        let wide = l.ui.p.measure(open, 13.0, 600) + 32.0;
+        let Some(mut q) = l.row(&s.name, &apps.join(", "), wide + 40.0) else { continue };
+        let name = s.name.clone();
+        let gone = Act::Set(Rc::new(move |c| c.windows.sets.retain(|s| s.name != name)));
+        l.ui.icon_button(q.cut_right(32.0).center(32.0, 32.0), g::CLOSE, tr("Remove"), gone).detail = s.name.clone();
+        q.cut_right(8.0);
+        l.ui.button(q.cut_right(wide).center(wide, 32.0), None, open, Kind::Normal, Act::OpenSet(s.name.clone())).detail = s.name.clone();
+    }
+    l.note(tr("A right click on the bar and the search open them too. What is not running is started."));
 }
 
 fn speech(l: &mut List) {

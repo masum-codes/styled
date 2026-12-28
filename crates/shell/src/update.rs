@@ -76,16 +76,24 @@ fn gh(args: &[&str]) -> Option<Vec<u8>> {
 pub fn look(link: &Link) {
     let link = link.clone();
     thread("update", move || {
-        let path = format!("repos/{REPO}/releases/latest");
-        let text = match web::get(&format!("https://api.github.com/{path}")) {
-            Err(e) if web::missing(&e) => Ok(gh(&[&path]).map(|b| String::from_utf8_lossy(&b).into_owned())),
-            r => r.map(Some),
-        };
-        link.send(Msg::Release(match text {
-            Ok(t) => t.and_then(|t| release::read(&t)).map_or(Answer::Nothing, Answer::Newest),
-            Err(_) => Answer::Silence,
-        }));
+        link.send(Msg::Release(ask(web::get, |p| gh(&[p]).map(|b| String::from_utf8_lossy(&b).into_owned()))));
     });
+}
+/// GitHub answers only so many questions an hour from one address, and others there may have asked them. The same
+/// answer lies beside the program of every release, as a file, and files are not counted.
+fn ask(get: impl Fn(&str) -> windows::core::Result<String>, gh: impl Fn(&str) -> Option<String>) -> Answer {
+    let path = format!("repos/{REPO}/releases/latest");
+    let e = match get(&format!("https://api.github.com/{path}")) {
+        Ok(t) => return release::read(&t).map_or(Answer::Nothing, Answer::Newest),
+        Err(e) => e,
+    };
+    if let Some(r) = get(&format!("https://github.com/{REPO}/releases/latest/download/release.json")).ok().and_then(|t| release::read(&t)) {
+        return Answer::Newest(r);
+    }
+    match web::missing(&e) {
+        true => gh(&path).and_then(|t| release::read(&t)).map_or(Answer::Nothing, Answer::Newest),
+        false => Answer::Silence,
+    }
 }
 
 /// Fetch it and put it in place. When that has worked, this program only has to end.
@@ -208,6 +216,33 @@ pub fn hand_over(pid: u32, version: &str, args: &[String]) {
 mod tests {
     use super::*;
     #[test]
+    fn a_refusal_is_no_end() {
+        use windows::core::{Error, HRESULT};
+        let page = |v: &str| {
+            format!(
+                r#"{{"tag_name":"v{v}","html_url":"https://github.com/{REPO}/releases/tag/v{v}","assets":[{{"name":"styled.exe","size":9,"digest":"sha256:{}",
+                "url":"https://api.github.com/repos/{REPO}/releases/assets/1","browser_download_url":"https://github.com/{REPO}/releases/download/v{v}/styled.exe"}}]}}"#,
+                "ab".repeat(32)
+            )
+        };
+        let no = |code: u32| Err::<String, _>(Error::from_hresult(HRESULT(0x8019_0000u32 as i32 | code as i32)));
+        let run = |first: Result<String, u32>, file: Result<String, u32>, gh: Option<String>| {
+            let get = |url: &str| if url.starts_with("https://api.") { &first } else { &file }.clone().or_else(no);
+            match ask(get, |_| gh.clone()) {
+                Answer::Newest(r) => r.version.to_string(),
+                Answer::Nothing => "nothing".into(),
+                Answer::Silence => "silence".into(),
+            }
+        };
+        assert_eq!(run(Ok(page("9.0.1")), Err(404), None), "9.0.1");
+        // Too many questions.
+        assert_eq!(run(Err(403), Ok(page("9.0.2")), None), "9.0.2");
+        assert_eq!(run(Err(429), Ok("<html>".into()), None), "silence");
+        assert_eq!(run(Err(403), Err(404), Some(page("9.0.3"))), "silence");
+        // A private one, and one without any release.
+        assert_eq!(run(Err(404), Err(404), Some(page("9.0.3"))), "9.0.3");
+        assert_eq!(run(Err(404), Err(404), None), "nothing");
+    }    #[test]
     fn names_of_the_files() {
         let exe = Path::new(r"C:\Some.folder\styled.exe");
         assert_eq!(new(exe), Path::new(r"C:\Some.folder\styled.new.exe"));

@@ -6,6 +6,16 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
+## 1.0.2
+
+- Window layouts: drag a window to the top of the screen and a small glass panel offers halves, thirds, quarters and more. Let it go on a
+  part and the window takes that place. While Styled runs it stands in for the similar bar of Windows.
+- Windows that belong together can be saved under a name and opened again with one click, each in its place: in the settings, in the menu
+  under the right button on the bar, and in the search. What is not running is started.
+- Updates are found even when GitHub has had too many questions from your internet connection. Styled then waited and said nothing.
+- Settings, About shows how far the download of an update is.
+- The Settings app of Windows keeps its glass when another window is in front. It used to become one plain colour.
+
 ## 1.0.1
 
 - An update no longer fails when a folder window from the version before is still open.

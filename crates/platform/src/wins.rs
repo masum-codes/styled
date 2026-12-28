@@ -246,6 +246,11 @@ pub struct Landing {
     place: Rect,
     maximized: bool,
 }
+impl Landing {
+    pub fn maximized(&self) -> bool {
+        self.maximized
+    }
+}
 fn from(r: RECT) -> Rect {
     rect(r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32)
 }
@@ -342,6 +347,52 @@ pub fn move_to(h: isize, l: &Landing) -> bool {
             let _ = ShowWindowAsync(w, SW_MAXIMIZE);
         }
         true
+    }
+}
+/// Where a window is with its invisible edges, and whether it fills the screen.
+pub fn frame(h: isize) -> Option<(Rect, bool)> {
+    let mut r = RECT::default();
+    unsafe { GetWindowRect(hwnd(h), &mut r).ok()? };
+    Some((from(r), maximized(h)))
+}
+/// Whether its size can be changed.
+pub fn stretches(h: isize) -> bool {
+    WINDOW_STYLE(unsafe { GetWindowLongW(hwnd(h), GWL_STYLE) } as u32).contains(WS_THICKFRAME)
+}
+/// The part of a screen that is free for windows, on the desktop.
+pub fn work(monitor: isize) -> Option<Rect> {
+    let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    unsafe { GetMonitorInfoW(HMONITOR(monitor as _), &mut i) }.as_bool().then(|| from(i.rcWork))
+}
+/// The way to a certain place on a screen. What is seen of the window fills it exactly.
+pub fn way_to(h: isize, monitor: isize, seen: Rect, maximized: bool) -> Option<Landing> {
+    unsafe {
+        let w = hwnd(h);
+        let dpi = |m: HMONITOR| {
+            let (mut x, mut y) = (96, 96);
+            let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut x, &mut y);
+            x
+        };
+        let to = HMONITOR(monitor as _);
+        let (mut r, mut q) = (RECT::default(), RECT::default());
+        let plain = !IsIconic(w).as_bool() && !IsZoomed(w).as_bool();
+        let known = plain && GetWindowRect(w, &mut r).is_ok() && DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_ok();
+        let [a, b, c, d] = if known {
+            let k = dpi(to) as f32 / dpi(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST)) as f32;
+            [q.left - r.left, q.top - r.top, r.right - q.right, r.bottom - q.bottom].map(|e| (e.max(0) as f32 * k).round())
+        } else {
+            // Most have these; whoever has others is put right once it is there.
+            let e = (GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi(to)) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi(to)) - 1).max(0) as f32;
+            if stretches(h) { [e, 0.0, e, e] } else { [0.0; 4] }
+        };
+        let place = rect(seen.x - a, seen.y - b, seen.w + a + c, seen.h + b + d);
+        IsWindow(Some(w)).as_bool().then_some(Landing { monitor, seen, place, maximized })
+    }
+}
+/// Lay it over the others without giving it the keyboard.
+pub fn raise(h: isize) {
+    unsafe {
+        let _ = SetWindowPos(hwnd(h), Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
     }
 }
 fn id_of(m: HMONITOR) -> isize {
@@ -512,6 +563,9 @@ pub enum Change {
     List,
     /// This window was put away.
     Minimized(isize),
+    /// Somebody has taken hold of a window, to move it or to change its size, and has let go of it again.
+    Taken(isize),
+    Dropped(isize),
     /// Another process took the foreground.
     Foreground,
     /// The same, and it is the Start menu of Windows.
@@ -584,8 +638,9 @@ pub fn watch(post: Post<Change>) {
                 if is_start(h.0 as isize) { Change::Start } else { Change::Foreground }
             }
             EVENT_SYSTEM_MINIMIZESTART => Change::Minimized(h.0 as isize),
+            EVENT_SYSTEM_MOVESIZESTART => Change::Taken(h.0 as isize),
             // It may be on another screen now, which changes the list.
-            EVENT_SYSTEM_MOVESIZEEND => Change::List,
+            EVENT_SYSTEM_MOVESIZEEND => Change::Dropped(h.0 as isize),
             EVENT_OBJECT_LOCATIONCHANGE => {
                 let now = Instant::now();
                 if unsafe { GetAncestor(h, GA_ROOT) } != h || MOVED.get().is_some_and(|t| now - t < MOVES) {
@@ -668,7 +723,7 @@ pub fn watch(post: Post<Change>) {
         for (a, b) in [
             (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
             (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
-            (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),
+            (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND),
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
             (EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW),
         ] {

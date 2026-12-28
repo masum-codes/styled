@@ -2682,7 +2682,9 @@ wuc::CompositionBrush XamlBlurBrush::CreateFallbackBrush()
 
 wuc::CompositionBrush XamlBlurBrush::CreateEffectBrush()
 {
-    auto backdropBrush = m_compositor.CreateBackdropBrush();
+    // What lies behind the window, not in it. Unlike the acrylic of Windows this stays
+    // when another window becomes active.
+    auto backdropBrush = m_compositor.CreateHostBackdropBrush();
 
     // Rec. 709 luma coefficients, used for saturation and luminosity.
     constexpr float kLumaR = 0.2126f;

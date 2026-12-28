@@ -61,6 +61,8 @@ pub enum What {
     Volume,
     /// The pill at the top of the screen.
     Dynamic,
+    /// The layouts for a window that is being dragged.
+    Zones,
     Settings(Page),
     Welcome(u8),
 }
@@ -132,6 +134,7 @@ pub enum Page {
     Bar,
     Home,
     Widgets,
+    Windows,
     Search,
     Alerts,
     Keys,
@@ -142,13 +145,24 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 13] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Widgets, Page::Search, Page::Alerts, Page::Keys, Page::Speech, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 14] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Widgets, Page::Windows, Page::Search, Page::Alerts, Page::Keys, Page::Speech, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+}
+
+/// A window that is dragged is over the layouts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Zone {
+    pub monitor: isize,
+    /// The layout and its part under the pointer, and where that would take the window.
+    pub at: Option<(usize, usize)>,
+    pub to: Option<styled_platform::wins::Landing>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
     Search,
     Todo,
+    /// What a set of windows is to be called.
+    Layout,
     Agenda,
     Timer,
     WifiPassword,
@@ -355,6 +369,9 @@ pub enum Act {
     DeskMore(u32, Option<u32>),
     Window(isize),
     CloseWindow(isize),
+    /// Keep the windows as they are now, or open those that were kept under this name.
+    KeepSet,
+    OpenSet(String),
     Media(os::media::Cmd),
     /// A page of the open island.
     Leaf(Leaf),
@@ -676,6 +693,8 @@ pub struct State {
     pub call: Option<os::notify::Note>,
     /// The window it rings in, when there is no notification of it.
     pub ringing: Option<isize>,
+    /// The layouts are offered on this screen.
+    pub zone: Option<Zone>,
     /// It has been answered; `call` says who it is.
     pub talk: Option<os::calls::Talk>,
     /// The call that was opened from here, so its ringing is over for us.
@@ -823,6 +842,7 @@ impl State {
             toast: None,
             call: None,
             ringing: None,
+            zone: None,
             talk: None,
             answered: None,
             code: None,

@@ -33,6 +33,7 @@ pub mod stats;
 pub mod rightclick;
 pub mod setstyle;
 pub mod signin;
+pub mod snapbar;
 pub mod still;
 pub mod taskbar;
 pub mod tasks;

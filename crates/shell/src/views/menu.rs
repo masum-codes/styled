@@ -99,6 +99,11 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             if st.update.newer().is_some() {
                 v = vec![i(g::DOWNLOAD, tr("Update Styled"), Act::Open(What::Update)), None];
             }
+            let sets = &st.cfg.windows.sets;
+            v.extend(sets.iter().take(6).map(|s| i(g::LAYOUT, &s.name, Act::OpenSet(s.name.clone()))));
+            if !sets.is_empty() {
+                v.push(None);
+            }
             v.extend([
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),

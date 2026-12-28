@@ -17,6 +17,7 @@ pub mod switcher;
 pub mod update;
 pub mod welcome;
 pub mod widgets;
+pub mod zones;
 
 use crate::state::*;
 use crate::ui::{Ctx, Ui};
@@ -83,6 +84,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
         What::Volume => tr("Volume").into(),
+        What::Zones => tr("Window layouts").into(),
         What::Dynamic => tr("Dynamic island").into(),
         What::Card(k, _) => cards::name(*k).into(),
         What::Island(i) | What::Widget(i) => settings::island_name(*i).into(),
@@ -140,6 +142,7 @@ pub fn topics(w: &What) -> u32 {
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
         What::Volume => PILL | SOUND | ICONS,
+        What::Zones => PICK | VIEW,
         What::Dynamic => MEDIA | PLAYERS | TIMER | ICONS | CLOCK | VIEW | PILL | NOTES | PRIVACY | WEATHER | LISTS | AGENDA | SPEECH,
         What::Settings(Page::Speech) => VIEW | EDIT | ICONS | UPDATE | SPEECH,
         What::Settings(Page::Ai) => VIEW | EDIT | ICONS | UPDATE | LIMITS | APPS,
@@ -228,6 +231,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Carried(_) => widgets::PREVIEW,
         What::Card(_, e) => styled_core::board::extent(*e),
         What::Volume => bar::volume_size(st, sh),
+        What::Zones => zones::size(ctx),
         What::Dynamic => dynamic::size(st),
         What::Menu(Menu::Desk(_) | Menu::DeskPart(..)) => desk::size(st, sh, ctx, w),
         What::Menu(m) => menu::size(st, sh, ctx, m),
@@ -259,6 +263,7 @@ pub fn radius(st: &State, w: &What, h: f32) -> f32 {
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
         What::Clips => 22.0,
+        What::Zones => 20.0,
         What::Widget(_) | What::Weather | What::Windows(_) | What::Card(..) => 24.0,
         _ => 28.0,
     };
@@ -286,6 +291,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Menu(Menu::Desk(_) | Menu::DeskPart(..)) => desk::draw(ui, w),
         What::Menu(m) => menu::draw(ui, m),
         What::Volume => bar::volume(ui),
+        What::Zones => zones::draw(ui),
         What::Card(k, e) => cards::draw(ui, *k, *e),
         What::Dynamic => dynamic::draw(ui),
         What::Tip(t) => {

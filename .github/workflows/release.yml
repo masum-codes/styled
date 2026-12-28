@@ -32,3 +32,8 @@ jobs:
         run: test "$(target/release/styled.exe --version | tr -d '\r')" = "Styled ${TAG#v}"
       # Running copies look for a file of this name, and compare it with the sum GitHub keeps.
       - run: gh release create "$TAG" target/release/styled.exe --verify-tag --title "Styled ${TAG#v}" --notes-file lines.md
+      # What GitHub says about it, as a file: that can be read even when an address has asked too many questions.
+      - run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release.json
+          grep -q '"digest": *"sha256:' release.json
+          gh release upload "$TAG" release.json

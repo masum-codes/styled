@@ -2,6 +2,7 @@
 mod accounts;
 mod acts;
 mod app;
+mod arrange;
 mod before;
 mod board;
 mod clips;

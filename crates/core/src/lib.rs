@@ -27,6 +27,7 @@ pub mod toast;
 pub mod tongue;
 pub mod tray_menu;
 pub mod usage;
+pub mod zones;
 
 pub use styled_shapes::{color, geom, rect, Rect};
 

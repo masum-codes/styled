@@ -196,6 +196,8 @@ impl App {
             }
 
             Act::Paste(id) => self.paste(id),
+            Act::KeepSet => self.keep_set(),
+            Act::OpenSet(name) => self.open_set(&name),
             Act::Emoji(t) => self.use_emoji(t, false),
             Act::Gif(id) => self.use_gif(&id, false),
             Act::ForgetGiphy => {
@@ -698,6 +700,7 @@ impl App {
                 self.set_field(None);
                 self.dirty |= topic::VIEW;
             }
+            Field::Layout => self.keep_set(),
             Field::Town => {
                 if let Some(t) = self.st.towns.first().cloned() {
                     clear(self);

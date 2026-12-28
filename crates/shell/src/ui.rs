@@ -40,6 +40,7 @@ pub mod g {
     pub const EYE: char = '\u{E890}';
     pub const MOVE: char = '\u{E8DE}';
     pub const GRID: char = '\u{F0E2}';
+    pub const LAYOUT: char = '\u{E7C4}';
     pub const LIST: char = '\u{E8FD}';
     pub const HANG_UP: char = '\u{E778}';
     pub const CHECK: char = '\u{E73E}';
