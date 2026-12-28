@@ -308,7 +308,11 @@ fn rows(l: &mut List, p: Page) {
             let label = tongue::language(mine).map_or(tr("Automatic"), |m| m.2);
             let sub = if mine == "auto" { tr("Like Windows. Gemini translates all but English and Polish") } else { tr("Gemini translates all but English and Polish, once") };
             match st.tongue.busy {
-                Some((code, far)) => drop(l.row(tr("Language"), &format!("{} {} {:.0}%", tr("Translating:"), tongue::language(code).map_or("", |m| m.2), far * 100.0), 0.0)),
+                Some((code, far)) => {
+                    let far = format!("{} {} {:.0}%", tr("Translating:"), tongue::language(code).map_or("", |m| m.2), far * 100.0);
+                    let far = if st.tongue.waits { format!("{far} · {}", tr("Gemini is busy, asking again")) } else { far };
+                    let _ = l.row(tr("Language"), &far, 0.0);
+                }
                 None => l.button(tr("Language"), sub, label, Act::Tongues),
             }
             if st.tongue.choose && l.words.is_empty() {

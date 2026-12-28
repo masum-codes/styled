@@ -1183,3 +1183,4 @@ All that you can see now, each with its place = Wszystkie, które teraz widać, 
 Save = Zapisz
 A right click on the bar and the search open them too. What is not running is started. = Otwiera je też menu prawego przycisku na pasku i wyszukiwanie. To, co nie działa, zostanie uruchomione.
 Open the windows that belong together first = Najpierw otwórz okna, które mają być razem
+Gemini is busy, asking again = Gemini jest zajęte, pytam ponownie

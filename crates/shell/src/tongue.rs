@@ -5,6 +5,7 @@ use crate::state::*;
 use crate::views::topic;
 use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::time::Duration;
 use styled_core::config::Config;
@@ -26,9 +27,12 @@ pub struct Tongue {
     pub choose: bool,
     /// Being translated: which, and how far it is.
     pub busy: Option<(&'static str, f32)>,
+    /// The service has no time right now and is asked again.
+    pub waits: bool,
 }
 pub enum Step {
     Far(f32),
+    Wait,
     /// Which was asked for by hand is put to use.
     Done(bool, Option<Trouble>),
 }
@@ -59,52 +63,50 @@ pub fn speak(c: &Config, polish: bool) {
     }
 }
 
-/// Ask for all of these, and hear on the way how far it is. What came is returned even if it is not all.
-fn translate(key: &str, language: &str, texts: &[&'static str], far: impl Fn(f32) + Sync) -> (Vec<(String, String)>, Option<Trouble>) {
-    let head = format!("x-goog-api-key: {key}\r\nContent-Type: application/json");
-    let model = match web::ask(&format!("{}?pageSize=1000", tongue::HOME), &head, &[]) {
-        Ok((200, list)) => tongue::model(&list),
-        Ok((code, said)) => return (vec![], Some(live::why(code as _, &tongue::complaint(&said)))),
-        Err(_) => return (vec![], Some(Trouble::NoNetwork)),
-    };
-    let url = format!("{}/{model}:generateContent", tongue::HOME);
+/// Ask for all of these. What comes is handed over at once, part by part, so that nothing is lost if this ends early.
+/// `ask` gets a model and a question. `wait`: the service is busy, and is asked again after a while.
+fn translate(models: &[String], language: &str, texts: &[&'static str], ask: impl Fn(&str, &str) -> Result<(u32, String), ()> + Sync, breath: Duration, got: impl Fn(Vec<(String, String)>) + Sync, wait: impl Fn() + Sync) -> Option<Trouble> {
     let left: Mutex<VecDeque<(Vec<&'static str>, u32)>> = Mutex::new(texts.chunks(tongue::PART).map(|p| (p.to_vec(), 0)).collect());
-    let (got, wrong) = (Mutex::new(vec![]), Mutex::new(None));
+    let wrong = Mutex::new(None);
+    // The one that is asked now. All change to the next when it does not answer.
+    let which = AtomicUsize::new(0);
     let hand = || loop {
         if wrong.lock().is_ok_and(|w| w.is_some()) {
             return;
         }
         let Some((part, tries)) = left.lock().ok().and_then(|mut l| l.pop_front()) else { return };
-        let trouble = match web::ask(&url, &head, tongue::ask(language, &part).as_bytes()) {
+        let now = which.load(Relaxed);
+        let trouble = match ask(&models[now], &tongue::ask(language, &part)) {
             Ok((200, said)) => match tongue::read(&said, &part) {
                 Some(v) => {
-                    if let Ok(mut g) = got.lock() {
-                        g.extend(v);
-                        far(g.len() as f32 / texts.len() as f32);
-                    }
+                    got(v);
                     continue;
                 }
                 None => Trouble::Else(tr("The answer could not be read").into()),
             },
             Ok((code, said)) => live::why(code as _, &tongue::complaint(&said)),
-            Err(_) => Trouble::NoNetwork,
+            Err(()) => Trouble::NoNetwork,
         };
-        if tries + 1 >= TRIES || matches!(trouble, Trouble::Key | Trouble::Place) {
+        let garbled = matches!(&trouble, Trouble::Else(t) if t == tr("The answer could not be read")) && part.len() > 1;
+        let mut tries = tries + 1;
+        if !garbled && tries >= 2 && now + 1 < models.len() && !matches!(trouble, Trouble::Key | Trouble::Place) {
+            let _ = which.compare_exchange(now, now + 1, Relaxed, Relaxed);
+            tries = 0;
+        } else if tries >= TRIES || matches!(trouble, Trouble::Key | Trouble::Place) {
             if let Ok(mut w) = wrong.lock() {
                 *w = Some(trouble);
             }
             return;
-        }
-        let garbled = matches!(trouble, Trouble::Else(_)) && part.len() > 1;
-        if !garbled {
-            std::thread::sleep(BREATH);
+        } else if !garbled {
+            wait();
+            std::thread::sleep(breath);
         }
         if let Ok(mut l) = left.lock() {
             // Halves are easier to get right.
             let half = if garbled { part.len() / 2 } else { part.len() };
             let (a, b) = part.split_at(half);
             for p in [a, b].into_iter().filter(|p| !p.is_empty()) {
-                l.push_back((p.to_vec(), tries + 1));
+                l.push_back((p.to_vec(), tries));
             }
         }
     };
@@ -113,9 +115,19 @@ fn translate(key: &str, language: &str, texts: &[&'static str], far: impl Fn(f32
             s.spawn(hand);
         }
     });
-    (got.into_inner().unwrap_or_default(), wrong.into_inner().unwrap_or_default())
+    wrong.into_inner().unwrap_or_default()
 }
-
+/// The models a key may ask, or what is wrong with it.
+fn models(head: &str) -> Result<Vec<String>, Trouble> {
+    match web::ask(&format!("{}?pageSize=1000", tongue::HOME), head, &[]) {
+        Ok((200, list)) => Ok(tongue::models(&list)),
+        Ok((code, said)) => Err(live::why(code as _, &tongue::complaint(&said))),
+        Err(_) => Err(Trouble::NoNetwork),
+    }
+}
+fn head(key: &str) -> String {
+    format!("x-goog-api-key: {key}\r\nContent-Type: application/json")
+}
 impl App {
     /// Shows the languages in the settings, or puts them away; the search in them begins anew.
     pub fn show_tongues(&mut self, speech: bool) {
@@ -186,15 +198,29 @@ impl App {
         self.dirty |= topic::SPEECH;
         let link = self.link.clone();
         util::thread("language", move || {
-            let mut have: Texts = store::load(&file(code));
+            let have: Texts = store::load(&file(code));
             let texts = tongue::missing(&have);
-            let (got, trouble) = translate(&key, l.1, &texts, |f| link.send(Msg::Tongue(code, Step::Far(f))));
-            have.extend(got);
+            // What is there from an earlier time counts too.
+            let all = i18n::texts().len().max(1) as f32;
+            let _ = std::fs::create_dir_all(util::data_dir().join("languages"));
+            let have = Mutex::new((have, true));
+            let keep = |v: Vec<(String, String)>| {
+                let Ok(mut h) = have.lock() else { return };
+                h.0.extend(v);
+                h.1 = store::save(&file(code), &h.0).is_ok();
+                link.send(Msg::Tongue(code, Step::Far(1.0 - tongue::missing(&h.0).len() as f32 / all)));
+            };
+            let head = head(&key);
+            let ask = |model: &str, what: &str| web::ask(&format!("{}/{model}:generateContent", tongue::HOME), &head, what.as_bytes()).map_err(drop);
+            let trouble = match models(&head) {
+                Ok(m) => translate(&m, l.1, &texts, ask, BREATH, keep, || link.send(Msg::Tongue(code, Step::Wait))),
+                Err(t) => Some(t),
+            };
+            let (mut have, mut kept) = have.into_inner().unwrap_or_default();
             if trouble.is_none() {
                 have.insert(tongue::MADE_FOR.into(), env!("CARGO_PKG_VERSION").into());
+                kept = store::save(&file(code), &have).is_ok();
             }
-            let _ = std::fs::create_dir_all(util::data_dir().join("languages"));
-            let kept = store::save(&file(code), &have).is_ok();
             let trouble = trouble.or((!kept).then(|| Trouble::Else(tr("It could not be saved").into())));
             link.send(Msg::Tongue(code, Step::Done(asked, trouble)));
         });
@@ -202,10 +228,11 @@ impl App {
     pub fn learned(&mut self, code: &'static str, s: Step) {
         self.dirty |= topic::SPEECH;
         let (asked, trouble) = match s {
-            Step::Far(f) => return self.st.tongue.busy = Some((code, f)),
+            Step::Wait => return self.st.tongue.waits = true,
+            Step::Far(f) => return (self.st.tongue.busy, self.st.tongue.waits) = (Some((code, f)), false),
             Step::Done(a, t) => (a, t),
         };
-        self.st.tongue.busy = None;
+        (self.st.tongue.busy, self.st.tongue.waits) = (None, false);
         let ready = tongue::enough(&store::load(&file(code)));
         if ready && (asked || meant(&self.st.cfg.general.language, self.st.look.polish) == code) {
             // Read it anew, even if it is in use already.
@@ -235,6 +262,43 @@ mod tests {
     #[test]
     #[ignore]
     fn a_wrong_key_is_told() {
-        assert_eq!(translate("practice-key-that-is-none", "Bengali", &["Close"], |_| {}), (vec![], Some(Trouble::Key)));
+        assert_eq!(models(&head("practice-key-that-is-none")), Err(Trouble::Key));
+    }
+    /// A service made up here. `answer`: which model, and the texts it is asked for.
+    fn run(n: usize, answer: impl Fn(&str, usize) -> Result<(u32, String), ()> + Sync) -> (usize, Option<Trouble>, usize) {
+        let texts: Vec<&'static str> = i18n::texts().into_iter().filter(|t| !t.contains("{}")).take(n).collect();
+        let (got, waits) = (Mutex::new(vec![]), AtomicUsize::new(0));
+        let ask = |model: &str, what: &str| {
+            let n = what.split("array of ").nth(1).and_then(|s| s.split(' ').next()?.parse().ok()).unwrap();
+            answer(model, n)
+        };
+        let models = ["light".to_string(), "quick".to_string()];
+        let trouble = translate(&models, "Bengali", &texts, ask, Duration::ZERO, |v| got.lock().unwrap().extend(v), || drop(waits.fetch_add(1, Relaxed)));
+        let mut got = got.into_inner().unwrap();
+        got.sort();
+        got.dedup();
+        (got.len(), trouble, waits.into_inner())
+    }
+    fn good(n: usize) -> Result<(u32, String), ()> {
+        let all = serde_json::Value::from(vec!["x"; n]).to_string();
+        Ok((200, serde_json::json!({ "candidates": [{ "content": { "parts": [{ "text": all }] } }] }).to_string()))
+    }
+    #[test]
+    fn every_text_comes_whatever_happens_on_the_way() {
+        assert_eq!(run(200, |_, n| good(n)), (200, None, 0));
+        // The light one has no time at all, so the other does it.
+        assert_eq!(run(200, |m, n| if m == "light" { Ok((503, String::new())) } else { good(n) }).0, 200);
+        // Long answers cannot be read.
+        assert_eq!(run(200, |_, n| if n > 20 { Ok((200, "{}".into())) } else { good(n) }).0, 200);
+    }
+    #[test]
+    fn it_ends_when_nothing_helps() {
+        let (n, trouble, waits) = run(200, |_, _| Err(()));
+        assert!(n == 0 && trouble == Some(Trouble::NoNetwork) && waits > 0);
+        assert_eq!(run(200, |_, _| Ok((403, String::new()))), (0, Some(Trouble::Key), 0));
+        // What came before is kept.
+        let first = AtomicUsize::new(0);
+        let (n, trouble, _) = run(200, |_, n| if first.fetch_add(1, Relaxed) == 0 { good(n) } else { Ok((429, String::new())) });
+        assert_eq!((n, trouble), (tongue::PART, Some(Trouble::Used)));
     }
 }

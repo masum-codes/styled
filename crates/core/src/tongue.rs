@@ -7,9 +7,9 @@ use std::sync::OnceLock;
 
 pub const HOME: &str = "https://generativelanguage.googleapis.com/v1beta/models";
 /// If the list of models cannot be understood.
-const USUAL: &str = "gemini-3.8-flash";
-/// So many texts at a time: an answer that is too long may be cut off.
-pub const PART: usize = 110;
+const USUAL: [&str; 2] = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+/// So many texts at a time: an answer that is too long takes long and may be cut off, and a free key has only so many questions.
+pub const PART: usize = 60;
 /// Under this name the file says for which version it was made. No text is called that.
 pub const MADE_FOR: &str = "";
 
@@ -141,17 +141,20 @@ pub fn enough(have: &Texts) -> bool {
     missing(have).len() * 10 <= i18n::texts().len()
 }
 
-/// The newest of the quick models, from the list the service gives.
-pub fn model(list: &str) -> String {
+/// The models to ask, from the list the service gives: the newest of the light ones, which answer at once and may be asked
+/// often with a free key, and after it the newest of the quick ones, which think first.
+pub fn models(list: &str) -> Vec<String> {
     let v: Value = serde_json::from_str(list).unwrap_or_default();
-    let version = |n: &str| -> Option<(u32, u32)> {
-        let n = n.strip_prefix("gemini-")?.strip_suffix("-flash")?;
+    let version = |n: &str, kind: &str| -> Option<(u32, u32)> {
+        let n = n.strip_prefix("gemini-")?.strip_suffix(kind)?;
         let (a, b) = n.split_once('.').unwrap_or((n, "0"));
         Some((a.parse().ok()?, b.parse().ok()?))
     };
-    let able = |m: &Value| m["supportedGenerationMethods"].as_array().is_none_or(|a| a.iter().any(|x| x == "generateContent"));
-    let names = v["models"].as_array().into_iter().flatten().filter(|m| able(m)).filter_map(|m| m["name"].as_str()?.strip_prefix("models/"));
-    names.filter_map(|n| Some((version(n)?, n))).max().map_or(USUAL.into(), |m| m.1.to_string())
+    let able = |m: &&Value| m["supportedGenerationMethods"].as_array().is_none_or(|a| a.iter().any(|x| x == "generateContent"));
+    let names: Vec<&str> = v["models"].as_array().into_iter().flatten().filter(able).filter_map(|m| m["name"].as_str()?.strip_prefix("models/")).collect();
+    let newest = |kind: &str| names.iter().filter_map(|n| Some((version(n, kind)?, *n))).max().map(|m| m.1.to_string());
+    let found: Vec<String> = ["-flash-lite", "-flash"].into_iter().filter_map(newest).collect();
+    if found.is_empty() { USUAL.map(String::from).into() } else { found }
 }
 /// What to ask, for a language by its English name.
 pub fn ask(language: &str, texts: &[&str]) -> String {
@@ -203,11 +206,11 @@ mod tests {
         assert_eq!(all, [Some("bn"), Some("en"), Some("pl"), Some("pt-PT"), Some("pt-BR"), Some("zh-Hans"), Some("zh-Hant"), Some("no"), Some("sr-Latn"), Some("sr"), Some("de"), None, None]);
     }
     #[test]
-    fn the_newest_quick_model_is_taken() {
+    fn the_newest_light_and_quick_models_are_taken() {
         let m = |n: &str, how: &str| json!({ "name": format!("models/{n}"), "supportedGenerationMethods": [how] });
         let list = json!({ "models": [m("gemini-3.5-flash", "generateContent"), m("gemini-3.10-flash", "generateContent"), m("gemini-3.9-flash-lite", "generateContent"), m("gemini-4-flash", "bidiGenerateContent"), m("gemini-9-pro", "generateContent"), m("x", "generateContent")] });
-        assert_eq!(model(&list.to_string()), "gemini-3.10-flash");
-        assert_eq!((model("{}"), model("no")), (USUAL.to_string(), USUAL.to_string()));
+        assert_eq!(models(&list.to_string()), ["gemini-3.9-flash-lite", "gemini-3.10-flash"]);
+        assert!(models("{}") == USUAL && models("no") == USUAL);
     }
     #[test]
     fn only_what_fits_is_taken_from_an_answer() {

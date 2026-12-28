@@ -2930,7 +2930,7 @@ impl App {
             return false;
         }
         let s = &self.st;
-        let busy = self.panel().is_some() || self.game || s.call.is_some() || s.talk.is_some() || s.timer.is_some() || s.field.is_some() || s.speech.mood != Default::default();
+        let busy = self.panel().is_some() || self.game || s.call.is_some() || s.talk.is_some() || s.timer.is_some() || s.field.is_some() || s.tongue.busy.is_some() || s.speech.mood != Default::default();
         if busy || (util::idle_seconds() as i64) < QUIET {
             self.later(Tick::Update, 30_000);
             return true;
