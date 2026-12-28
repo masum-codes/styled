@@ -9,6 +9,7 @@ Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to
 ## 1.0.8
 
 - The dynamic island, the pointer's hints and other low pieces of glass have a soft shadow, instead of a dark band below them.
+- The black wallpapers come first on the Wallpaper page.
 
 ## 1.0.7
 
