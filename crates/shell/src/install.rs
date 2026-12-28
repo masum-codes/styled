@@ -93,6 +93,8 @@ pub const GO: &str = "STYLED_GO";
 enum Other {
     /// Among the user's programs. A file that does not say its version is a broken one.
     Installed(Option<Version>),
+    /// Installed as well, with the same version, but it is another build.
+    Rebuilt(Version),
     /// Started from somewhere else, a downloaded file for example.
     Running(Option<Version>),
     /// Installed under the name this program had before.
@@ -108,11 +110,16 @@ enum Choice {
 fn choices(own: Version, other: Other) -> &'static [Choice] {
     match other {
         Other::Installed(v) if v.is_none_or(|v| v < own) => &[Choice::Install, Choice::Uninstall, Choice::Open],
+        Other::Rebuilt(_) => &[Choice::Install, Choice::Uninstall, Choice::Open],
         Other::Installed(_) => &[Choice::Uninstall, Choice::Open],
         Other::Running(Some(v)) if v < own => &[Choice::Install, Choice::Open],
         Other::Running(_) => &[],
         Other::Before(_) => &[Choice::Install],
     }
+}
+/// Whether there is something else in the two files. If one cannot be read, nobody knows.
+fn differs(a: &Path, b: &Path) -> bool {
+    matches!((std::fs::read(a), std::fs::read(b)), (Ok(a), Ok(b)) if a != b)
 }
 fn version(file: &Path) -> Option<Version> {
     Version::parse(crate::update::says(file)?.strip_prefix(APP)?)
@@ -126,7 +133,10 @@ pub fn asked() -> bool {
         if same(&me, &file()) {
             return false;
         }
-        Other::Installed(version(&file()))
+        match version(&file()) {
+            Some(v) if v == Version::own() && differs(&me, &file()) => Other::Rebuilt(v),
+            v => Other::Installed(v),
+        }
     } else if before::file().is_some() {
         Other::Before(before::version())
     } else {
@@ -148,7 +158,7 @@ pub fn asked() -> bool {
             Choice::Install => installing(t, own),
             Choice::Uninstall => remove(t),
             Choice::Open => match other {
-                Other::Installed(_) => Command::new(file()).spawn().map(drop).map_err(wrong),
+                Other::Installed(_) | Other::Rebuilt(_) => Command::new(file()).spawn().map(drop).map_err(wrong),
                 Other::Running(_) | Other::Before(_) => {
                     call(Call::Show);
                     Ok(())
@@ -166,6 +176,7 @@ fn question(own: Version, other: Other, list: &[Choice]) -> Stage {
     let own = own.to_string();
     let (head, v) = match other {
         Other::Installed(v) => (tr("Styled {} is installed"), v),
+        Other::Rebuilt(v) => (tr("Styled {} is installed"), Some(v)),
         Other::Running(v) => (tr("Styled {} is running"), v),
         Other::Before(v) => (tr("Styled {} is installed"), v),
     };
@@ -176,6 +187,7 @@ fn question(own: Version, other: Other, list: &[Choice]) -> Stage {
     for c in list {
         let (glyph, a, b) = match (c, other) {
             (Choice::Install, Other::Installed(_)) => (g::DOWNLOAD, tr("Update to {}"), tr("Your settings, notes and lists stay as they are")),
+            (Choice::Install, Other::Rebuilt(_)) => (g::DOWNLOAD, tr("Install this build of {}"), tr("Your settings, notes and lists stay as they are")),
             (Choice::Install, Other::Running(_)) => (g::DOWNLOAD, tr("Install {}"), tr("It takes the place of the running one. Your settings, notes and lists stay as they are")),
             (Choice::Install, Other::Before(_)) => (g::DOWNLOAD, tr("Replace it with Styled {}"), tr("It is the same program under its new name. Your settings, notes and lists come along")),
             (Choice::Uninstall, _) => (g::DELETE, tr("Uninstall"), tr("Asks before it deletes your settings, notes and lists")),
@@ -473,6 +485,7 @@ mod tests {
             assert_eq!(can(Other::Installed(Some(v))), [Uninstall, Open]);
             assert_eq!(can(Other::Running(Some(v))), []);
         }
+        assert_eq!(can(Other::Rebuilt(own)), [Install, Uninstall, Open]);
         assert_eq!(can(Other::Running(Some(old))), [Install, Open]);
         assert_eq!(can(Other::Running(None)), []);
         assert_eq!(can(Other::Before(Some(new))), [Install]);

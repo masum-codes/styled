@@ -1210,3 +1210,4 @@ Hide it when a window reaches it = Chowaj go, gdy dosięga go okno
 It comes back when the window is gone = Wraca, gdy okno zniknie
 Hide it when a window fills the screen = Chowaj go, gdy okno zajmuje cały ekran
 Only for maximised windows = Tylko dla zmaksymalizowanych okien
+Install this build of {} = Zainstaluj tę kompilację {}
