@@ -6,6 +6,11 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
+## 1.0.1
+
+- An update no longer fails when a folder window from the version before is still open.
+- In the Settings app of Windows, the mark beside a search result has the accent of Styled.
+
 ## 1.0.0
 
 - Smooth is called Styled now. It takes the place of an installed Smooth: settings, notes, lists, the clipboard and starting with

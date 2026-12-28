@@ -16,17 +16,19 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: The tag, the program and the changelog agree
         run: |
           v="${TAG#v}"
           grep -qx "version = \"$v\"" Cargo.toml
           awk -v v="$v" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
           grep -q '[^[:space:]]' notes.md
+          # GitHub breaks lines where the file does, so each point becomes one line.
+          awk '/^  [^ ]/ {sub(/^ +/, " "); printf "%s", $0; next} {if (NR > 1) printf "\n"; printf "%s", $0} END {print ""}' notes.md > lines.md
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo test --workspace --locked
       - run: cargo build --release --locked -p styled-shell
       - name: It says what it should
         run: test "$(target/release/styled.exe --version | tr -d '\r')" = "Styled ${TAG#v}"
       # Running copies look for a file of this name, and compare it with the sum GitHub keeps.
-      - run: gh release create "$TAG" target/release/styled.exe --verify-tag --title "Styled ${TAG#v}" --notes-file notes.md
+      - run: gh release create "$TAG" target/release/styled.exe --verify-tag --title "Styled ${TAG#v}" --notes-file lines.md

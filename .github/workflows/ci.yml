@@ -18,7 +18,7 @@ jobs:
   check:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: rustup update stable --no-self-update && rustup default stable
       - uses: actions/cache@v4
         with:
@@ -32,7 +32,7 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo build --release --locked -p styled-shell
       - run: target\release\styled.exe --version

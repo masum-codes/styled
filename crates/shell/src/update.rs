@@ -41,9 +41,29 @@ pub fn clean() {
     clean_at(&exe());
 }
 pub fn clean_at(exe: &Path) {
-    for f in [new(exe), old(exe)] {
+    for f in [new(exe), old(exe)].into_iter().chain(aside(exe)) {
         let _ = std::fs::remove_file(f);
     }
+}
+/// The one before, where a folder window still runs from it. Windows lets it be renamed, but not deleted, and its name is
+/// needed again.
+fn make_way(old: &Path) {
+    if std::fs::remove_file(old).is_ok() || !old.exists() {
+        return;
+    }
+    let free = (1..100).map(|n| old.with_extension("").with_extension(format!("old{n}.exe"))).find(|f| !f.exists());
+    if let Some(f) = free {
+        let _ = std::fs::rename(old, f);
+    }
+}
+/// What `make_way` has put aside.
+fn aside(exe: &Path) -> Vec<PathBuf> {
+    let Some(name) = exe.file_stem().map(|n| format!("{}.old", n.to_string_lossy())) else { return vec![] };
+    let ours = |f: &PathBuf| {
+        let f = f.file_name().unwrap_or_default().to_string_lossy();
+        f.strip_prefix(&name).and_then(|f| f.strip_suffix(".exe")).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    };
+    exe.parent().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten().map(|e| e.path()).filter(ours).collect()
 }
 
 /// GitHub shows a private repository only to those who have signed in, and `gh` has, if it is there.
@@ -112,7 +132,7 @@ fn replace(exe: &Path, bytes: &[u8], r: &Release, trial: bool) -> Result<(), Str
         let _ = std::fs::remove_file(&new);
         return Err(tr("The new version does not start on this computer").into());
     }
-    let _ = std::fs::remove_file(&old);
+    make_way(&old);
     // Windows lets a program that is running be renamed, but not overwritten.
     let swapped = std::fs::rename(exe, &old).and_then(|_| std::fs::rename(&new, exe).inspect_err(|_| drop(std::fs::rename(&old, exe))));
     swapped.map_err(|e| format!("{} {e}", tr("Styled cannot change its own file:")))?;
@@ -192,6 +212,39 @@ mod tests {
         let exe = Path::new(r"C:\Some.folder\styled.exe");
         assert_eq!(new(exe), Path::new(r"C:\Some.folder\styled.new.exe"));
         assert_eq!(old(exe).with_extension("").with_extension("exe"), exe);
+    }
+    /// A folder window of the version before may still be open.
+    #[test]
+    fn the_one_before_makes_way_while_it_runs() {
+        let dir = std::env::temp_dir().join(format!("styled-way-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("styled.exe");
+        for f in ["styled.exe", "styled.old.exe", "styled.oldest.exe", "other.old1.exe"] {
+            std::fs::write(dir.join(f), f).unwrap();
+        }
+        std::fs::copy(std::env::current_exe().unwrap(), old(&exe)).unwrap();
+        let mut p = Command::new(old(&exe)).args(["--exact", "update::tests::waits", "--ignored"]).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+        assert!(std::fs::remove_file(old(&exe)).is_err());
+        make_way(&old(&exe));
+        assert!(!old(&exe).exists() && dir.join("styled.old1.exe").exists());
+        // A file nobody runs just goes.
+        std::fs::write(old(&exe), "old").unwrap();
+        make_way(&old(&exe));
+        assert!(!old(&exe).exists() && !dir.join("styled.old2.exe").exists());
+        drop(p.stdin.take());
+        p.wait().unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        clean_at(&exe);
+        let mut left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        assert_eq!(left, ["other.old1.exe", "styled.exe", "styled.oldest.exe"]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    /// Not a test: the program that runs in the one above, until nobody holds its input any more.
+    #[test]
+    #[ignore]
+    fn waits() {
+        let _ = std::io::Read::read(&mut std::io::stdin(), &mut [0]);
     }
     /// Something that is not the program must leave the running one alone.
     #[test]
