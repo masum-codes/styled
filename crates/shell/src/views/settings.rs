@@ -28,6 +28,7 @@ pub fn page(p: Page) -> (char, &'static str) {
         Page::Look => (g::BRUSH, tr("Appearance")),
         Page::Wall => (g::PICTURE, tr("Wallpaper")),
         Page::Cursor => (g::MOUSE, tr("Cursor")),
+        Page::Mate => (g::PERSON, tr("Mate")),
         Page::Bar => (g::APPS, tr("Bar")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Widgets => (g::GRID, tr("Widgets")),
@@ -655,6 +656,7 @@ fn rows(l: &mut List, p: Page) {
         Page::Speech => speech(l),
         Page::Wall => walls(l, st),
         Page::Cursor => cursors(l, st),
+        Page::Mate => mates(l, st),
         Page::Widgets => gadgets(l, st),
         Page::Windows => layouts(l, st),
         Page::Ai => {
@@ -789,6 +791,12 @@ fn rows(l: &mut List, p: Page) {
 /// The widgets on the desktop.
 fn wall_name(s: &str) -> &'static str {
     match s {
+        "pulse" => tr("Pulse"),
+        "ribbons" => tr("Ribbons"),
+        "skyline" => tr("Skyline"),
+        "keys" => tr("Glass keys"),
+        "orbit" => tr("Orbit"),
+        "bloom" => tr("Bloom"),
         "panes" => tr("Panes"),
         "aurora" => tr("Aurora"),
         "ember" => tr("Ember"),
@@ -817,10 +825,24 @@ fn walls(l: &mut List, st: &State) {
     let w = &st.cfg.wall;
     l.section(tr("Wallpapers of Styled"));
     l.pick(tr("Kind"), tr("Animated ones rest while a window fills the screen"), picks!(w.moves, wall.moves; tr("Animated") => true, tr("Still") => false));
+    let (heard, silent) = scene::ALL.split_at(scene::ALL.iter().take_while(|s| s.sound()).count());
+    l.section(tr("Made for sound"));
+    l.toggle(tr("React to sound"), tr("These six move with the music, a film or a game, and with its beat. Nothing is recorded, and the microphone is not used"), w.sound, |c| c.wall.sound ^= true);
+    wall_pictures(l, st, heard);
+    l.section(tr("Calm ones"));
+    wall_pictures(l, st, silent);
+    l.toggle(tr("On the lock screen too"), tr("The still picture. Turned off, the lock screen gets back the one it had"), w.lock, |c| c.wall.lock ^= true);
+    if !w.picture.is_empty() && !w.before.is_empty() {
+        l.button(tr("My own picture"), tr("The one that was there before"), tr("Restore"), Act::Set(Rc::new(|c| c.wall.picture.clear())));
+    }
+    l.button(tr("Other pictures"), tr("Your own ones and those of Windows"), tr("Choose"), Act::Url("ms-settings:personalization-background".into()));
+}
+fn wall_pictures(l: &mut List, st: &State, of: &'static [styled_core::scene::Scene]) {
+    let w = &st.cfg.wall;
     // Not among what was searched for: there it is about rows.
     if l.words.is_empty() {
         const HIGH: f32 = 134.0;
-        for row in scene::ALL.chunks(3) {
+        for row in of.chunks(3) {
             for (s, r) in row.iter().zip(l.a.cut_top(HIGH).columns(3, 10.0)) {
                 if l.dry {
                     continue;
@@ -841,11 +863,6 @@ fn walls(l: &mut List, st: &State) {
             }
         }
     }
-    l.toggle(tr("On the lock screen too"), tr("The still picture. Turned off, the lock screen gets back the one it had"), w.lock, |c| c.wall.lock ^= true);
-    if !w.picture.is_empty() && !w.before.is_empty() {
-        l.button(tr("My own picture"), tr("The one that was there before"), tr("Restore"), Act::Set(Rc::new(|c| c.wall.picture.clear())));
-    }
-    l.button(tr("Other pictures"), tr("Your own ones and those of Windows"), tr("Choose"), Act::Url("ms-settings:personalization-background".into()));
 }
 fn cursor_name(r: styled_core::cursors::Role) -> &'static str {
     use styled_core::cursors::Role;
@@ -948,6 +965,81 @@ fn cursors(l: &mut List, st: &State) {
         }
     }
     l.note(tr("Games and programs that draw a cursor of their own keep it. When Styled ends, yours come back."));
+}
+fn look_name(n: &str) -> &'static str {
+    match n {
+        "glass" => tr("Glass"),
+        "ruby" => tr("Ruby"),
+        "sakura" => "Sakura",
+        "lagoon" => tr("Lagoon"),
+        "ivory" => tr("Ivory"),
+        "terminal" => "Terminal",
+        "neon" => "Neon",
+        "contrast" => tr("High contrast"),
+        "sunset" => tr("Sunset"),
+        "aurora" => tr("Aurora"),
+        "gold" => tr("Gold"),
+        "midnight" => tr("Midnight"),
+        "mint" => tr("Mint"),
+        "candy" => tr("Candy"),
+        "grape" => tr("Grape"),
+        _ => tr("Coal"),
+    }
+}
+/// Characters side by side, one of which can be chosen: the name, who and in which look, and whether it is the one now.
+fn mate_grid(l: &mut List, st: &State, what: &'static str, all: &[(&'static str, styled_mate::cast::Who, String, bool, Change)]) {
+    const HIGH: f32 = 108.0;
+    if !l.fits(what, &all.iter().map(|a| a.0).collect::<Vec<_>>().join(" ")) {
+        return;
+    }
+    for row in all.chunks(5) {
+        for ((name, who, look, on, to), a) in row.iter().zip(l.a.cut_top(HIGH).columns(5, 8.0)) {
+            if l.dry {
+                continue;
+            }
+            let c = l.ui.c;
+            let r = rect(a.x, a.y + 4.0, a.w, HIGH - 8.0);
+            l.ui.p.fill(r, ROW_RADIUS, c.card);
+            if let Some(b) = st.icon(&crate::mate::key(*who, look)) {
+                l.ui.p.image(&b, rect(r.cx() - 32.0, r.y + 8.0, 64.0, 64.0), 0.0, 1.0);
+            }
+            l.ui.center(name, rect(r.x, r.bottom() - 24.0, r.w, 18.0), 11.5, if *on { 600 } else { 400 }, if *on { c.text } else { c.dim });
+            if *on {
+                l.ui.p.stroke(r, ROW_RADIUS, 2.0, c.accent);
+            }
+            let s = l.ui.spot(r, name, ROW_RADIUS, Act::Set(to.clone()));
+            (s.role, s.detail) = (Role::Radio(*on), what.into());
+        }
+    }
+}
+fn mates(l: &mut List, st: &State) {
+    use styled_core::config::Mate;
+    let m = &st.cfg.mate;
+    let who = styled_mate::cast::Who::named(&m.who);
+    l.section(tr("Mate on the desktop"));
+    l.toggle(tr("Show the mate"), tr("Walks, sits on windows, dances and sleeps. Drag to move"), m.on, |c| c.mate.on ^= true);
+    if let Some(q) = l.row(tr("Size of the mate"), tr("Or hold Ctrl and scroll over the mate"), 290.0) {
+        let (from, to) = Mate::SIZE;
+        l.ui.slider(rect(q.right() - 278.0, q.cy() - 15.0, 214.0, 30.0), (m.size - from) / (to - from), None, tr("Size of the mate"), Slide::MateSize);
+        l.ui.right(&format!("{} px", styled_mate::life::height(m.size) as u32), rect(q.right() - 56.0, q.y, 56.0, q.h), 12.5, 400, l.ui.c.text);
+    }
+    if m.size != Mate::USUAL {
+        l.button(tr("Usual size"), "", tr("Reset"), Act::Set(Rc::new(|c| c.mate.size = Mate::USUAL)));
+    }
+    l.section(tr("Character"));
+    let look = st.mate_look();
+    mate_grid(l, st, tr("Character"), &styled_mate::cast::ALL.map(|w| (w.name(), w, look.clone(), w == who, Rc::new(move |c: &mut Config| c.mate.who = w.name().into()) as Change)));
+    // One of the looks to begin with that is most like the one now.
+    let first = look.split(' ').next().filter(|l| *l != "accent").unwrap_or("glass").to_string();
+    let kinds: [(&str, bool, Change); 2] = [(tr("Like Styled"), m.look.is_empty(), Rc::new(|c| c.mate.look.clear())), (tr("Own choice"), !m.look.is_empty(), Rc::new(move |c| if c.mate.look.is_empty() { c.mate.look = first.clone() }))];
+    l.pick(tr("Style of the character"), tr("Like Styled, it changes with its style and accent. Or pick one just for it"), &kinds);
+    if !m.look.is_empty() {
+        let all: Vec<_> = styled_mate::coat::NAMES.iter().map(|n| (look_name(n), who, n.to_string(), m.look == *n, Rc::new(move |c: &mut Config| c.mate.look = n.to_string()) as Change)).collect();
+        mate_grid(l, st, tr("Style of the character"), &all);
+    }
+    l.section(tr("What it does"));
+    l.toggle(tr("Messages and calls"), tr("It shows them too, each character in its own way, with buttons to answer and decline"), m.tells, |c| c.mate.tells ^= true);
+    l.note(tr("Click it for a hop, click twice for a trick, and wake it with a click when it sleeps. Double right-click opens its menu with the time, the weather, a timer and more. It hides while a game or film fills the screen."));
 }
 fn gadgets(l: &mut List, st: &State) {
     use super::cards::{name, size_name, tidy};

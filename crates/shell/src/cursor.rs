@@ -124,6 +124,7 @@ impl crate::state::State {
 impl App {
     /// The cursors as they should be now. `again`: Windows has just read its own ones.
     pub fn cursors(&self, again: bool) {
+        self.mate_hand();
         // Automatic checks leave those of the user alone unless they are about them.
         if self.run.hands_off && std::env::var("STYLED_TEST").is_ok_and(|v| v != "cursors") {
             return;

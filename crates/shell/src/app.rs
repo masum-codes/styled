@@ -289,6 +289,15 @@ pub struct App {
     pub band: Option<crate::desk::Band>,
     /// The process that moves our wallpaper, and which one that is.
     pub moving: Option<(String, std::process::Child)>,
+    /// The process with the mate on the desktop, and how large it was told to be.
+    pub mate: Option<(std::process::Child, f32)>,
+    /// How it is spoken to, and what it was told last of each kind.
+    pub mate_ear: Option<std::sync::mpsc::Sender<String>>,
+    pub mate_said: std::collections::HashMap<&'static str, String>,
+    /// Whether a call was taken or refused through it, so that it is not a missed one.
+    pub mate_took: bool,
+    /// What it knows of the bars: the screen, and what they take above and below.
+    pub mate_told: Vec<(isize, i32, i32)>,
     /// The main screen has a maximised window on it.
     pub zoomed: bool,
     /// Screens with a maximised window, where only the Windows key brings the hidden bar.
@@ -455,6 +464,7 @@ impl App {
             top_free: vec![],
             band: None,
             moving: None,
+            mate: None, mate_ear: None, mate_said: Default::default(), mate_took: false, mate_told: vec![],
             zoomed: false,
             sealed: vec![],
             revealed: None,
@@ -516,6 +526,7 @@ impl App {
         a.refresh_apps();
         a.wallpaper();
         a.wall(None);
+        a.mates();
         a.power();
         let now = Instant::now();
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
@@ -682,6 +693,8 @@ impl App {
         }
         self.check_focus();
         self.demand();
+        self.mate_bars();
+        self.mate_news();
         crate::uia::publish(self);
     }
 
@@ -1049,6 +1062,8 @@ impl App {
                 self.screen_time();
                 self.save();
             }
+            Ev::Mate(size) => self.mate_sized(size),
+            Ev::Wish(about, what) => self.mate_wishes(about, what),
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
@@ -2350,6 +2365,7 @@ impl App {
                 self.after(Tick::Look, 400);
             }
         }
+        self.mate_bars();
     }
     /// Has the pill something to say that is worth coming out for? Not over a video.
     fn news(&self, full: bool) -> bool {
@@ -2900,6 +2916,7 @@ impl App {
     }
     fn present(&mut self, n: notify::Note, time: Duration) {
         self.sound(&n);
+        self.mate_note(&n);
         self.st.toast = Some(Toast { note: n, until: Instant::now() + time, to: To::Sender });
         self.dirty |= topic::NOTES;
     }
@@ -3266,6 +3283,9 @@ impl App {
         if was.wall != now.wall {
             self.wall(Some(&was.wall));
         }
+        if was.mate != now.mate {
+            self.mates();
+        }
         if was.widgets != now.widgets {
             if was.widgets.scale != now.widgets.scale {
                 self.board = None;
@@ -3364,6 +3384,7 @@ impl App {
         self.take_desk(false);
         self.band = None;
         self.wall_rests();
+        self.mate_leaves();
         self.cursors_leave();
         tray::stop();
         self.screens.clear();

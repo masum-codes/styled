@@ -9,10 +9,12 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use styled_compose::{Bitmap, Gfx, Layer};
-use styled_core::scene::{self, Scene, LOOP};
+use styled_core::beat::Sound;
+use styled_core::scene::{self, Hears, Scene, LOOP};
+use styled_platform::hear::{Ear, Pace};
 use styled_platform::image::{self, Pixels};
 use styled_platform::util::{self, id, Monitor};
 use styled_platform::{power, wallpaper, wins};
@@ -32,10 +34,14 @@ pub const MOVING: &str = "--wall";
 pub const NONE: &str = "-";
 /// Behind the name of one that does not move.
 const STILL: &str = "=";
+/// Behind the name of one that is made for sound, but shall not hear it.
+const DEAF: &str = "!";
 /// Wallpaper Engine puts its own back by itself. Nobody has chosen another one then.
 const OTHERS: &str = "WallpaperEngineOverride";
 /// Slow enough for the processor to rest, and nothing here moves faster than a pixel at a time.
 const FRAME: u32 = 33;
+/// But a beat has to be there at once.
+const QUICK: u32 = 15;
 
 fn folder() -> PathBuf {
     util::data_dir().join("wallpapers")
@@ -169,7 +175,7 @@ impl App {
             }
         }
         let now = &self.st.cfg.wall;
-        let wanted = scene::find(&now.picture).map(|s| format!("{}{}", s.name, if now.moves { "" } else { STILL }));
+        let wanted = scene::find(&now.picture).map(|s| format!("{}{}", s.name, if !now.moves { STILL } else if s.sound() && !now.sound { DEAF } else { "" }));
         if self.moving.as_ref().map(|m| &m.0) == wanted.as_ref() {
             return;
         }
@@ -282,6 +288,7 @@ impl Moving {
                     l.paint(pw as f32, ph as f32, 1.0, |p| p.image(&b, p.area(), 0.0, 1.0))?;
                     l.stretch()?;
                     l.visual.SetSize(Vector2 { X: size.0, Y: size.1 })?;
+                    l.visual.SetCenterPoint(Vector3 { X: size.0 / 2.0, Y: size.1 / 2.0, Z: 0.0 })?;
                     root.Children()?.InsertAtTop(&l.visual)?;
                     layers.push(l);
                     Ok(())
@@ -303,15 +310,19 @@ impl Moving {
             let (_target, layers) = build().inspect_err(|_: &Error| crate::win::destroy(id(h)))?;
             let _ = SetWindowPos(h, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
             let all = Moving { m: m.clone(), show: id(h), _target, layers, scene: s };
-            all.go(0.0)?;
+            all.go(0.0, &Sound::NONE)?;
             Ok(all)
         }
     }
-    fn go(&self, t: f32) -> Result<()> {
+    fn go(&self, t: f32, s: &Sound) -> Result<()> {
         for (p, l) in self.scene.parts.iter().zip(&self.layers[1..]) {
-            let (x, y, much) = p.place(self.m.w as f32, self.m.h as f32, t);
-            l.visual.SetOffset(Vector3 { X: x, Y: y, Z: 0.0 })?;
-            l.visual.SetOpacity(much)?;
+            let at = p.heard(self.m.w as f32, self.m.h as f32, t, s);
+            l.visual.SetOffset(Vector3 { X: at.x, Y: at.y, Z: 0.0 })?;
+            l.visual.SetOpacity(at.much)?;
+            if p.hears != Hears::Nothing {
+                l.visual.SetScale(Vector3 { X: at.scale.0, Y: at.scale.1, Z: 1.0 })?;
+                l.visual.SetRotationAngle(at.angle)?;
+            }
         }
         Ok(())
     }
@@ -320,7 +331,8 @@ impl Moving {
 /// The process that moves it, until the one that started it ends.
 pub fn run(pid: u32, name: &str) -> Result<()> {
     let still = name.ends_with(STILL);
-    let Some(s) = scene::find(name.trim_end_matches(STILL)) else { return Ok(()) };
+    let Some(s) = scene::find(name.trim_end_matches([STILL, DEAF].map(|s| s.as_bytes()[0] as char))) else { return Ok(()) };
+    let ear: Option<Arc<Ear>> = (s.sound() && !still && !name.ends_with(DEAF)).then(Ear::new);
     unsafe {
         let whose = OpenProcess(PROCESS_SYNCHRONIZE, false, pid)?;
         RoInitialize(RO_INIT_SINGLETHREADED)?;
@@ -329,9 +341,13 @@ pub fn run(pid: u32, name: &str) -> Result<()> {
         let hi = GetModuleHandleW(None)?;
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: CLASS, ..Default::default() });
         let gfx = Gfx::new()?;
+        let pace = Pace::new().ok();
         let mut all: Vec<Moving> = vec![];
         let mut looked: Option<Instant> = None;
         let (mut hidden, mut t, mut last) = (vec![], 0.0f32, Instant::now());
+        // For tests: what it did in each second.
+        let notes = (cfg!(debug_assertions) && tried()).then(|| util::data_dir().join(format!("wall-{}.txt", s.name)));
+        let (mut drawn, mut beats, mut most, mut noted, mut was_age) = (0, 0, 0.0f32, Instant::now(), f32::MAX);
         loop {
             // The desktop may have been started again, and screens come and go.
             if looked.is_none_or(|l| l.elapsed() > Duration::from_millis(500)) {
@@ -356,14 +372,32 @@ pub fn run(pid: u32, name: &str) -> Result<()> {
             let now = Instant::now();
             if !seen.is_empty() && !still {
                 t = (t + (now - last).as_secs_f32().min(0.25) / LOOP).fract();
+                let sound = ear.as_ref().map_or(Sound::NONE, |e| e.now());
                 for a in &seen {
-                    let _ = a.go(t);
+                    let _ = a.go(t, &sound);
+                }
+                if let Some(f) = &notes {
+                    (drawn, beats, most) = (drawn + 1, beats + (sound.ages.iter().any(|a| *a < was_age && *a < 0.1)) as u32, most.max(sound.bands.iter().copied().fold(0.0, f32::max)));
+                    if noted.elapsed() > Duration::from_secs(1) {
+                        let old = std::fs::read_to_string(f).unwrap_or_default();
+                        let _ = std::fs::write(f, format!("{old}drawn {drawn} hits {beats} most {most:.2} busy {}\n", ear.as_ref().is_some_and(|e| e.busy())));
+                        (drawn, beats, most, noted) = (0, 0, 0.0, Instant::now());
+                    }
+                    was_age = sound.ages.iter().copied().fold(f32::MAX, f32::min);
                 }
             }
             last = now;
+            if let Some(e) = &ear {
+                e.want(!seen.is_empty());
+            }
+            let quick = !seen.is_empty() && ear.as_ref().is_some_and(|e| e.busy());
             // A window inside the desktop shares its queue with Explorer. Waiting for messages too would end at once,
             // each time, because of those that are Explorer's.
-            if WaitForSingleObject(whose, if still { 500 } else if seen.is_empty() { 200 } else { FRAME }) == WAIT_OBJECT_0 {
+            let ended = match &pace {
+                Some(p) if quick => p.wait(QUICK, whose),
+                _ => WaitForSingleObject(whose, if still { 500 } else if seen.is_empty() { 200 } else { FRAME }) == WAIT_OBJECT_0,
+            };
+            if ended {
                 return Ok(());
             }
             let mut m = MSG::default();

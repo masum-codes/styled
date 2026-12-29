@@ -82,6 +82,13 @@ The rings of the computer can have a colour each. They stay where they are until
 
 ![Widgets](docs/images/widgets.jpg)
 
+### Styled Mate
+
+A small character on the desktop, if you want one: *Settings → Mate*. There are ten, each with movements of its own. They walk, sit on your windows, climb,
+sleep, put on headphones and dance when music plays, and can show messages and calls. Drag it, or double right-click it for a ring of buttons. It wears the style of Styled or one of its own.
+
+![The ten characters dancing with their headphones on](docs/images/mate.jpg)
+
 ### Speak any language, type English
 
 <kbd>Win</kbd>+<kbd>C</kbd>, speak Bengali or any of 76 other languages, and the English is typed live wherever the cursor is. It needs a free key for Google's Gemini,
@@ -95,6 +102,7 @@ which you add yourself in *Settings → Voice typing*.
 - **AI plan limits** of Claude, Codex, Antigravity and [anything else](#limits-from-anywhere), one small ring each.
 - **Settings app of Windows** in the colours, glass and corners of Styled, with a side menu that moves smoothly, if you leave that switch on.
 - **Looks**: fifteen styles of glass, six of them with colours of their own, light and dark, accent, colour of the icon, corners, transparency, fonts, sizes.
+- **Wallpapers** of its own, still or animated. Six of them move with the sound of the computer and its beat.
 - **Share your look**: one click copies it as a code. Whoever uses it in their Styled gets the same style, bars, widgets, cursors and wallpaper,
   without the internet. It holds nothing private, and your own look can be put back.
 - **Movement** of its own: windows grow out of their icon and go back into it. There is a calm style, three speeds, and none at all when Windows is told so.
@@ -205,6 +213,7 @@ Get [Rust](https://rustup.rs) and the Visual Studio C++ build tools, then run `c
 | [`crates/compose`](crates/compose) | glass, shadows, text and springs on the Windows compositor |
 | [`crates/core`](crates/core) | everything decided without asking Windows; unit-tested |
 | [`crates/platform`](crates/platform) | windows, sound, media, notifications, network, taskbar |
+| [`crates/mate`](crates/mate) | the characters of the desktop: how they move, and how they are drawn |
 | [`crates/shell`](crates/shell) | the program |
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works and why. [CONTRIBUTING.md](CONTRIBUTING.md) says how to change it.

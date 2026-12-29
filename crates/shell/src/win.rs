@@ -23,6 +23,10 @@ pub enum Button {
 /// What happened, in the order it happened. The first number is the window, points are its pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ev {
+    /// The mate was given this size with the wheel.
+    Mate(f32),
+    /// It wants something: about what, and which of `styled_mate::wish`.
+    Wish(usize, isize),
     Move(isize, i32, i32),
     Leave(isize),
     Press(isize, Button, i32, i32),
@@ -67,7 +71,7 @@ thread_local! {
     static HIGH: Cell<u16> = const { Cell::new(0) };
     static CALLED: Cell<bool> = const { Cell::new(false) };
     static WATCHED: Cell<isize> = const { Cell::new(0) };
-    static IDS: Cell<[u32; 3]> = const { Cell::new([0; 3]) };
+    static IDS: Cell<[u32; 4]> = const { Cell::new([0; 4]) };
 }
 
 pub const WAKE: u32 = WM_APP + 1;
@@ -128,7 +132,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
     unsafe {
         let me = id(h);
         let (x, y) = ((l.0 & 0xffff) as i16 as i32, (l.0 >> 16 & 0xffff) as i16 as i32);
-        let [shell, explorer, call] = IDS.get();
+        let [shell, explorer, call, mate] = IDS.get();
         match m {
             WM_MOUSEMOVE => {
                 if WATCHED.replace(me) != me {
@@ -223,6 +227,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             STRIP => push(Ev::Shell(4, 0)),
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
+            _ if mate != 0 && m == mate => push(if l.0 == 0 { Ev::Mate(w.0 as f32) } else { Ev::Wish(w.0, l.0) }),
             _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize { Call::Quit } else { Call::Show })),
             _ => return DefWindowProcW(h, m, w, l),
         }
@@ -231,12 +236,12 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 }
 
 pub const CLASS: PCWSTR = w!("StyledShell");
-pub const HOST: PCWSTR = w!("StyledShellHost");
+pub const HOST: PCWSTR = styled_mate::HOST;
 
 pub fn register() -> Result<()> {
     unsafe {
         let hi = GetModuleHandleW(None)?;
-        IDS.set([RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated")), call_message()]);
+        IDS.set([RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated")), call_message(), styled_mate::sized()]);
         for name in [CLASS, HOST] {
             let wc = WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: name, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
             if RegisterClassW(&wc) == 0 {

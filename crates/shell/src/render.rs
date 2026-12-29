@@ -48,6 +48,23 @@ pub fn run(args: &[String]) -> Result<()> {
             }
             return Ok(());
         }
+        // One made for sound during a made-up song: `--render song <folder> <name> [width] [height] [pictures]`, 30 a second.
+        if args.first().is_some_and(|a| a == "song") {
+            use styled_core::beat::{song, Beat, RATE};
+            let size = |n: usize, usual: u32| args.get(n).and_then(|a| a.parse().ok()).unwrap_or(usual);
+            let (w, h, n) = (size(3, 960), size(4, 540), size(5, 60));
+            let Some(s) = args.get(2).and_then(|a| styled_core::scene::find(a)) else { return Ok(()) };
+            let (mut b, step) = (Beat::default(), RATE as usize / 30);
+            // It begins when it has heard a little.
+            for i in 0..n as usize + 60 {
+                b.hear(&(i * step..(i + 1) * step).map(song).collect::<Vec<_>>());
+                if i >= 60 {
+                    let bgra = s.at(w, h, i as f32 / 30.0 / styled_core::scene::LOOP, &b.now);
+                    styled_platform::image::save_png(&std::path::Path::new(&args[1]).join(format!("{}-{:04}.png", s.name, i - 60)), &styled_platform::image::Pixels { w, h, bgra })?;
+                }
+            }
+            return Ok(());
+        }
         // Every cursor in every style, dark and light, on something light, dark and colourful; or one while it moves.
         if args.first().is_some_and(|a| a == "cursors") {
             use styled_core::color::{rgb, Finish};

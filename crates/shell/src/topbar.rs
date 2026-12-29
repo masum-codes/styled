@@ -175,6 +175,9 @@ impl TopBar {
         let (r, m) = (px(self.place(st), self.scale()), &self.m);
         (m.x + r.x as i32, m.y, m.x + r.right() as i32, m.y + r.bottom() as i32)
     }
+    pub fn here(&self) -> bool {
+        self.seen && !self.away
+    }
     /// Not over what is full screen, there it goes at once. `away`: a window has reached it, so it slides out.
     fn appear(&mut self, st: &State, motion: Motion, on: bool, away: bool) {
         let (seen, was) = (std::mem::replace(&mut self.seen, on), std::mem::replace(&mut self.away, away));

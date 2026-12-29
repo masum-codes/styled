@@ -35,6 +35,9 @@ pub fn load(key: &str) -> Option<Pixels> {
     if let Some(s) = key.strip_prefix(SCENE) {
         return crate::wall::small(s);
     }
+    if let Some(s) = key.strip_prefix(crate::mate::SMALL) {
+        return crate::mate::small(s);
+    }
     if let Some(s) = key.strip_prefix(crate::cursor::SMALL) {
         return crate::cursor::small(s);
     }

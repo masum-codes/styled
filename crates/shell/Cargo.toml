@@ -17,6 +17,7 @@ styled-core.workspace = true
 styled-motion.workspace = true
 styled-compose.workspace = true
 styled-platform.workspace = true
+styled-mate.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 windows.workspace = true

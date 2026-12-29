@@ -34,6 +34,7 @@ mod uia;
 mod update;
 mod views;
 mod looks;
+mod mate;
 mod wall;
 mod win;
 
@@ -99,6 +100,7 @@ fn main() {
         wall::MOVING => {
             let _ = wall::run(arg(1).parse().unwrap_or(0), arg(2));
         }
+        mate::STANDS => mate::run(arg(1).parse().unwrap_or(0), arg(2).parse().unwrap_or(styled_core::config::Mate::USUAL), arg(3), arg(4)),
         taskbar::PLACE => taskbar::place(&args[1..]),
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
         styled_platform::context::SERVE => styled_platform::context::serve(explorer::show_props, explorer::reveal),

@@ -19,6 +19,7 @@ pub mod compat;
 pub mod drives;
 pub mod folder;
 pub mod going;
+pub mod hear;
 pub mod image;
 pub mod keys;
 pub mod live;

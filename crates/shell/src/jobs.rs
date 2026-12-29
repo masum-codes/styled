@@ -119,6 +119,7 @@ pub enum Msg {
     LockStays,
     ChosenIcon(String, String),
     ChosenSound(String),
+    /// The file, or why it can't be shown.
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
 }

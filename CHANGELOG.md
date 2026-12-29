@@ -6,6 +6,19 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
+## 1.0.10
+
+- Styled Mate, new in the settings: a small character that lives on your desktop. It is off until you turn on *Show the mate*.
+- Ten to choose from, each with movements of its own: Pixel, Sprout, Byte and Ember in pixels, and Drop, Puff, Fold, Orbit, Inky and Shelly.
+- It walks about, sits on the edge of your windows and rides along, climbs up when another window covers it, and falls to the ground when you let go of it. It stays clear of the bars.
+- When music plays it takes out headphones, puts them on and dances. When it is quiet it puts them away again.
+- Left alone it falls asleep, and a click wakes it.
+- A double right click opens a ring of buttons around it, such as the time, the weather, a timer or another character.
+- It can show your messages and calls too, with buttons to answer and decline. That has a switch.
+- Its size is a slider, or Ctrl and the wheel over it. It wears the style of Styled, or one you pick for it.
+- Six animated wallpapers made for sound: Pulse, Ribbons, Skyline, Keys, Orbit and Bloom. They move with what the computer plays, and with its beat.
+  *React to sound* turns that on or off. Nothing is recorded, and the microphone is not used.
+
 ## 1.0.9
 
 - Share your look: one click copies it as a code, and whoever pastes it into Styled has the same style, colours, bars, widgets, cursors

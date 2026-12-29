@@ -144,6 +144,7 @@ pub struct Config {
     pub widgets: Widgets,
     pub wall: Wall,
     pub cursor: Pointer,
+    pub mate: Mate,
     pub windows: crate::zones::Windows,
     pub keys: crate::keys::Keys,
 }
@@ -365,6 +366,8 @@ pub struct Wall {
     /// Its name in `scene`; empty is the picture Windows has.
     pub picture: String,
     pub moves: bool,
+    /// Those made for it move with the sound that is played.
+    pub sound: bool,
     /// The file that was there before ours, to have it back.
     pub before: String,
     /// The still picture is on the lock screen too.
@@ -372,7 +375,7 @@ pub struct Wall {
 }
 impl Default for Wall {
     fn default() -> Self {
-        Wall { picture: String::new(), moves: true, before: String::new(), lock: false }
+        Wall { picture: String::new(), moves: true, sound: true, before: String::new(), lock: false }
     }
 }
 
@@ -401,6 +404,30 @@ impl Pointer {
 impl Default for Pointer {
     fn default() -> Self {
         Pointer { on: false, moves: true, arrow_moves: true, clear: true, tail: false, border: true, finish: None, size: 32.0 }
+    }
+}
+
+/// Styled's own mate on the desktop.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Mate {
+    pub on: bool,
+    /// How large it is.
+    pub size: f32,
+    /// Which of the characters it is.
+    pub who: String,
+    /// The colours it wears; empty for those of Styled.
+    pub look: String,
+    /// It shows messages and calls too.
+    pub tells: bool,
+}
+impl Mate {
+    pub const SIZE: (f32, f32) = (160.0, 900.0);
+    pub const USUAL: f32 = 420.0;
+}
+impl Default for Mate {
+    fn default() -> Self {
+        Mate { on: false, size: Mate::USUAL, who: "Pixel".into(), look: String::new(), tells: true }
     }
 }
 
@@ -893,6 +920,7 @@ impl Config {
             widgets: section(&t, "widgets"),
             wall: section(&t, "wall"),
             cursor: section(&t, "cursor"),
+            mate: section(&t, "mate"),
             windows: section(&t, "windows"),
             keys: section(&t, "keys"),
         };
@@ -940,6 +968,7 @@ impl Config {
         self.look.volume_corners = self.look.volume_corners.filter(|c| c.is_finite()).map(|c| c.clamp(0.0, Look::VOLUME_CORNERS_MAX).round());
         self.island.corners = if self.island.corners.is_finite() { self.island.corners.clamp(0.0, Dynamic::CORNERS_MAX).round() } else { Dynamic::CORNERS_MAX };
         self.cursor.size = if self.cursor.size.is_finite() { self.cursor.size.clamp(Pointer::SIZE.0, Pointer::SIZE.1).round() } else { 32.0 };
+        self.mate.size = if self.mate.size.is_finite() { self.mate.size.clamp(Mate::SIZE.0, Mate::SIZE.1).round() } else { Mate::USUAL };
         let within = |v: f32, r: (f32, f32)| if v.is_finite() { v.clamp(r.0, r.1) } else { 1.0 };
         self.island.size = within(self.island.size, Dynamic::SIZE);
         self.island.width = within(self.island.width, Dynamic::WIDTH);
@@ -1170,6 +1199,9 @@ mod tests {
         // The cursors follow the style until they have one.
         let mut c = Config::parse("[cursor]\nfinish = \"lagoon\"\n");
         assert_eq!((c.cursor.finish, Config::default().cursor.finish), (Some(Finish::Lagoon), None));
+        assert_eq!(["9999.0", "1.0", "nan"].map(|s| Config::parse(&format!("[mate]\nsize = {s}")).mate.size), [Mate::SIZE.1, Mate::SIZE.0, Mate::USUAL]);
+        let m = Config::parse("[mate]\non = true\n").mate;
+        assert!(m.who == "Pixel" && m.look.is_empty() && m.tells);
         c.cursor.finish = None;
         assert_eq!(Config::parse(&toml::to_string(&c).unwrap()).cursor.finish, None);
         // The volume follows the rest until it has corners of its own.

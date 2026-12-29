@@ -740,6 +740,10 @@ impl App {
                 let (from, to) = styled_core::config::Pointer::SIZE;
                 c.cursor.size = (from + (to - from) * v).round();
             }),
+            Slide::MateSize => self.set(|c| {
+                let (from, to) = styled_core::config::Mate::SIZE;
+                c.mate.size = (from + (to - from) * v).round();
+            }),
             Slide::VolumeCorners => {
                 self.set(|c| c.look.volume_corners = Some((Look::VOLUME_CORNERS_MAX * v).round()));
                 // So that one sees what it does.

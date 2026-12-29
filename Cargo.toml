@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "1.0.9"
+version = "1.0.10"
 edition = "2021"
 rust-version = "1.90"
 license = "GPL-3.0-only"
@@ -16,6 +16,7 @@ styled-core = { path = "crates/core" }
 styled-motion = { path = "crates/motion" }
 styled-compose = { path = "crates/compose" }
 styled-platform = { path = "crates/platform" }
+styled-mate = { path = "crates/mate" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 toml = "0.9"
@@ -68,3 +69,7 @@ codegen-units = 16
 opt-level = 1
 strip = false
 incremental = true
+
+# Its tests draw thousands of pictures.
+[profile.dev.package.styled-mate]
+opt-level = 2
