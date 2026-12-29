@@ -52,6 +52,8 @@ use windows::UI::Composition::{ContainerVisual, Visual};
 pub const FILES: &str = "--files";
 pub const PROPS: &str = "--properties";
 pub const PIN: &str = "--pin";
+/// Only to choose a picture or a video, which it writes to its output.
+pub const CHOOSE: &str = "--choose";
 pub const GOING: &str = "--going";
 const CLASS: PCWSTR = w!("StyledFiles");
 /// Of files on their way: not closed with the others. As long as the other name, see `early`.
@@ -215,6 +217,8 @@ struct Win {
     later: Vec<Later>,
     high: u16,
     closes: bool,
+    /// The file that was chosen, where it is open for that.
+    given: Option<String>,
 }
 
 thread_local! {
@@ -246,6 +250,51 @@ fn start(option: &str, args: &[String]) -> bool {
 /// Open a folder, or the folder of a file with that file chosen. Without a path it begins at home.
 pub fn open(path: Option<&str>) -> bool {
     start(FILES, &path.map(|p| vec![p.to_string()]).unwrap_or_default())
+}
+/// Let the user choose a picture or a video. Waits for it. `now`: the one chosen before, which is where it begins.
+/// Nothing where a window for it is open already: that one comes to the front.
+pub fn choose(now: Option<String>) -> Option<Option<String>> {
+    use std::io::BufRead;
+    /// The window for it that is open.
+    static AT: AtomicU32 = AtomicU32::new(0);
+    if !ours() {
+        return Some(crate::pick::wall());
+    }
+    let open = AT.load(SeqCst);
+    if open != 0 {
+        to_front(open);
+        return None;
+    }
+    let first = match now.filter(|p| std::path::Path::new(p).is_file()) {
+        Some(p) => format!("{SELECT}{p}"),
+        None => folder::known_folder(&FOLDERID_Pictures).unwrap_or_default(),
+    };
+    util::earn_foreground();
+    let Ok(mut c) = std::process::Command::new(exe()).arg(CHOOSE).arg(first).stdout(std::process::Stdio::piped()).spawn() else { return Some(None) };
+    AT.store(c.id(), SeqCst);
+    let _ = unsafe { AllowSetForegroundWindow(c.id()) };
+    let mut s = String::new();
+    if let Some(o) = c.stdout.take() {
+        let _ = std::io::BufReader::new(o).read_line(&mut s);
+    }
+    AT.store(0, SeqCst);
+    Some(Some(s.trim_end().to_string()).filter(|s| !s.is_empty()))
+}
+fn to_front(pid: u32) {
+    unsafe {
+        let mut h = HWND::default();
+        while let Ok(n) = FindWindowExW(None, Some(h).filter(|h| !h.is_invalid()), CLASS, None) {
+            let mut p = 0;
+            GetWindowThreadProcessId(n, Some(&mut p));
+            if p == pid {
+                if IsIconic(n).as_bool() {
+                    let _ = ShowWindow(n, SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(n);
+            }
+            h = n;
+        }
+    }
 }
 /// What is known about how much is in them.
 fn weighted(v: &mut [Item], sizes: &HashMap<String, (Option<u64>, i64)>) {
@@ -303,7 +352,7 @@ pub fn close_all() {
 }
 
 pub fn run(paths: Vec<String>, kind: &str) -> Result<()> {
-    let files = kind == FILES;
+    let files = kind == FILES || kind == CHOOSE;
     unsafe {
         RoInitialize(RO_INIT_SINGLETHREADED)?;
         let _queue = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
@@ -317,7 +366,8 @@ pub fn run(paths: Vec<String>, kind: &str) -> Result<()> {
             let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: name, hIcon: big, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
             RegisterClassW(&wc);
         }
-        let win = Win::new(paths, files, kind == GOING)?;
+        let mut win = Win::new(paths, files, kind == GOING)?;
+        win.st.files.choosing = kind == CHOOSE;
         let h = win.h;
         let maxed = win.kept.maxed && files;
         ME.with(|m| *m.borrow_mut() = Some(Box::new(win)));
@@ -333,7 +383,14 @@ pub fn run(paths: Vec<String>, kind: &str) -> Result<()> {
             let _ = TranslateMessage(&m);
             DispatchMessageW(&m);
         }
-        ME.with(|m| m.borrow_mut().take());
+        let win = ME.with(|m| m.borrow_mut().take());
+        if kind == CHOOSE {
+            // Always a line, also when nothing was chosen: somebody waits for it.
+            use std::io::Write;
+            let mut out = std::io::stdout();
+            let _ = writeln!(out, "{}", win.and_then(|w| w.given).unwrap_or_default());
+            let _ = out.flush();
+        }
         context::stop();
         // Files may still be on their way, and Windows' own windows may be open.
         while folder::busy() || folder::has_windows(&[]) {
@@ -717,6 +774,7 @@ impl Win {
                 later: vec![],
                 high: 0,
                 closes: false,
+                given: None,
             };
             let f = &mut win.st.files;
             (f.list, f.sort, f.down) = (win.kept.list, win.kept.sort, win.kept.down);
@@ -803,7 +861,7 @@ impl Win {
         jobs::wallpaper(&self.link, main, if self.uses_wall() { all.iter().map(|s| (s.id, s.x, s.y, s.w, s.h)).collect() } else { vec![] }, crate::wall::shown(&self.st.cfg.wall));
     }
     fn glass(&mut self) -> Result<()> {
-        let solid = !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid;
+        let solid = self.st.cfg.look.glass.solid(self.st.look.transparency);
         let wall = self.monitor().and_then(|m| self.walls.get(&m.id)).filter(|_| self.uses_wall()).cloned();
         let backdrop = match wall {
             _ if solid => Backdrop::Solid,
@@ -971,7 +1029,7 @@ impl Win {
         }
         // The small bar and the closer look are glass of their own above it.
         let sh = &self.gfx.shared;
-        let bar = (self.files && !f.chosen.is_empty() && f.naming.is_none() && f.look.is_none() && self.band.is_none()).then(|| {
+        let bar = (self.files && (!f.chosen.is_empty() || f.choosing) && f.naming.is_none() && f.look.is_none() && self.band.is_none()).then(|| {
             let (w, h) = views::size(&self.st, sh, cx.ctx, &What::FileBar);
             let nav = view::NAV;
             let w = w.min(r.w - nav - 20.0);
@@ -1192,7 +1250,10 @@ impl Win {
         self.st.files.picked().iter().map(|e| e.path.clone()).collect()
     }
     /// Another list is here. What was chosen stays chosen, where it is still there.
-    fn show(&mut self, items: Vec<Item>) {
+    fn show(&mut self, mut items: Vec<Item>) {
+        if self.st.files.choosing {
+            items.retain(|e| e.folder || fits(&e.path));
+        }
         let mut want: Vec<String> = std::mem::take(&mut self.select);
         let mut name = false;
         if let Some(e) = &self.expect {
@@ -1644,6 +1705,11 @@ impl Win {
         if self.st.files.in_bin() {
             return;
         }
+        if self.st.files.choosing {
+            if let Some(e) = v.iter().find(|e| !e.folder) {
+                return self.give(e.path.clone());
+            }
+        }
         if let [e] = &v[..] {
             let to = if e.folder { Some(e.path.clone()) } else { folder::leads_to(&e.path) };
             if let Some(to) = to {
@@ -1668,6 +1734,14 @@ impl Win {
                 });
             }
         }
+    }
+    /// This is the file. The window has done what it is for.
+    fn give(&mut self, path: String) {
+        if !fits(&path) {
+            return self.say(tr("This file cannot be shown"));
+        }
+        self.given = Some(path);
+        self.later.push(Later::Close);
     }
     fn rename(&mut self) {
         let f = &mut self.st.files;
@@ -2530,6 +2604,7 @@ impl Win {
                 VK_RETURN if f == Field::FilePath => {
                     match folder::typed(self.st.draft(f)) {
                         Some(p) if std::path::Path::new(&p).is_dir() => self.act(FileAct::Go(p)),
+                        Some(p) if self.st.files.choosing => self.give(p),
                         Some(p) => {
                             util::open(&p);
                             self.field(None);
@@ -2595,6 +2670,7 @@ impl Win {
             VK_DELETE if self.st.files.asks() => {}
             VK_ESCAPE if self.st.files.look.is_some() => self.act(FileAct::Look),
             VK_ESCAPE if !self.st.files.query.is_empty() => self.act(FileAct::Clear),
+            VK_ESCAPE if self.st.files.choosing && self.st.files.chosen.is_empty() => self.later.push(Later::Close),
             VK_ESCAPE => {
                 self.st.files.chosen.clear();
                 self.st.files.cut.clear();
@@ -3228,6 +3304,10 @@ fn modified() -> Option<std::time::SystemTime> {
     crate::app::file("config.toml").metadata().ok()?.modified().ok()
 }
 /// What is in a file, if that is text.
+/// Whether it can be a wallpaper. What is on a phone has no path to play it from.
+fn fits(path: &str) -> bool {
+    styled_platform::film::kind(path).is_some() && !drives::is_shell(path)
+}
 fn plain_text(b: &[u8]) -> Option<String> {
     let s = match b {
         [0xff, 0xfe, r @ ..] => String::from_utf16_lossy(&r.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>()),

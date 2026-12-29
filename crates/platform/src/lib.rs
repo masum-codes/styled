@@ -14,6 +14,7 @@ pub mod clipboard;
 pub mod context;
 pub mod cursors;
 pub mod files;
+pub mod film;
 pub mod coming;
 pub mod compat;
 pub mod drives;

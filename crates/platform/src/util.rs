@@ -188,6 +188,11 @@ pub fn system_look() -> SystemLook {
         let mut lang = [0u16; 85];
         windows::Win32::Globalization::GetUserDefaultLocaleName(&mut lang);
         let h24 = reg_text(HKEY_CURRENT_USER, r"Control Panel\International", "sShortTime").is_none_or(|f| f.contains('H'));
+        // To see how it is where Windows is set up in another way.
+        let like = std::env::var("STYLED_SYS").ok().filter(|_| cfg!(debug_assertions));
+        if let Some(l) = like {
+            return SystemLook { dark: !l.contains("light"), transparency: !l.contains("opaque"), animations: !l.contains("still"), h24, polish: false, accent: Some(0xd83b01) };
+        }
         SystemLook {
             dark: reg_u32(HKEY_CURRENT_USER, P, "SystemUsesLightTheme") != Some(1),
             transparency: reg_u32(HKEY_CURRENT_USER, P, "EnableTransparency") != Some(0),
@@ -281,6 +286,17 @@ pub fn reveal(path: &str) {
 pub fn earn_foreground() {
     unsafe {
         SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
+    }
+}
+
+/// *Animation effects* of Windows: what fades in apps, and how windows open and close. It stays after a restart.
+pub fn set_animations(on: bool) -> bool {
+    unsafe {
+        let tell = SPIF_UPDATEINIFILE | SPIF_SENDCHANGE;
+        let mut a = ANIMATIONINFO { cbSize: size_of::<ANIMATIONINFO>() as u32, iMinAnimate: on as i32 };
+        let windows = SystemParametersInfoW(SPI_SETANIMATION, a.cbSize, Some(&mut a as *mut _ as _), tell).is_ok();
+        // Its value is in place of the pointer.
+        SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, Some(on as usize as _), tell).is_ok() && windows
     }
 }
 
@@ -403,6 +419,15 @@ pub fn give_back() {
 
 #[cfg(test)]
 mod tests {
+    /// Turns the animations of Windows the other way round for a moment.
+    #[test]
+    #[ignore]
+    fn the_animations_of_windows_can_be_switched() {
+        let was = super::system_look().animations;
+        let there = [!was, was].map(|on| super::set_animations(on) && super::system_look().animations == on);
+        println!("was {was}");
+        assert_eq!(there, [true, true]);
+    }
     #[test]
     fn sums() {
         assert_eq!(super::sha256(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");

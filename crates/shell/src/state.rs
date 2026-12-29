@@ -436,6 +436,9 @@ pub enum Act {
     /// This ring of the computer gets the colour.
     PickRing(usize),
     ChooseSound,
+    ChooseWall,
+    /// The animations of Windows itself.
+    WindowsMoves(bool),
     /// The code of the look, with the picture on the desktop or without it.
     LookCopy(bool),
     LookPaste,

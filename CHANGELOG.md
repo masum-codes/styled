@@ -6,6 +6,20 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
+## 1.0.11
+
+- Your own wallpaper, still or moving: *Settings → Wallpaper → Choose a file* opens Styled's file explorer to pick a picture, a GIF or a video. Videos
+  play without sound, begin again when they are over, and rest while a window fills the screen.
+- A switch for the animations of Windows itself, under Appearance, Motion.
+- A look as a code now carries everything: Styled Mate, how large things are, the size of the cursor, what the dynamic island shows, how
+  notifications look and sound, and more of the bar, the start page, the search and the window layouts. Codes from before still work.
+- A look that was sent looks the same on a computer whose Windows is set to light, or has its transparency or its animations switched off.
+  Before, the tint could be missing there, and dark became light.
+- When other programs open a library of Windows, such as Documents, Styled's file explorer shows it too. It also no longer gives up when
+  the computer is busy and the window of Windows takes long to be ready.
+- When the dynamic island is attached to the top bar, its corners follow *Corners of the dynamic island* too, small or open.
+- Styled starts with Windows again after you uninstall it, keep your settings, and install it anew. That switch was lost before.
+
 ## 1.0.10
 
 - Styled Mate, new in the settings: a small character that lives on your desktop. It is off until you turn on *Show the mate*.

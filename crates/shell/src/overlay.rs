@@ -699,7 +699,9 @@ impl Overlay {
             // The bar goes around it, in its own glass and with its own border.
             let k = self.scale;
             let edge = ((st.cfg.top.begins() + st.cfg.top.height) * k).round();
-            let of = |w: f32, h: f32| (w * k, h * k);
+            // As round as the island is set to be, square ones too. A curve needs a little of a size.
+            let round = st.cfg.island.round();
+            let of = |w: f32, h: f32| ((w * round).max(0.5) * k, (h * round).max(0.5) * k);
             s.glass.notch(joined.then(|| {
                 let n = Notch { edge, tall: (BULGE * k).round(), flare: of(12.0, BULGE / 2.0), least: of(12.0, BULGE / 2.0), room: 6.0 * k, tint: st.pal.tint.1, line: st.pal.edge().0[3].1 };
                 (n, &self.bar_y)

@@ -75,7 +75,7 @@ impl Pixels {
 pub(crate) fn wic() -> Result<IWICImagingFactory> {
     unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) }
 }
-fn copy_out(f: &IWICImagingFactory, src: &IWICBitmapSource, max: u32) -> Result<Pixels> {
+pub(crate) fn copy_out(f: &IWICImagingFactory, src: &IWICBitmapSource, max: u32) -> Result<Pixels> {
     unsafe {
         let (mut w, mut h) = (0, 0);
         src.GetSize(&mut w, &mut h)?;
@@ -95,6 +95,73 @@ fn copy_out(f: &IWICImagingFactory, src: &IWICBitmapSource, max: u32) -> Result<
         let mut bgra = vec![0u8; w as usize * h as usize * 4];
         c.CopyPixels(std::ptr::null(), w * 4, &mut bgra)?;
         Ok(Pixels { w, h, bgra })
+    }
+}
+/// Filling `w`×`h`: what is over on two sides is left out. Photos are turned the way they were taken.
+fn covering(f: &IWICImagingFactory, d: &IWICBitmapDecoder, w: u32, h: u32) -> Result<Pixels> {
+    use windows::Win32::System::Variant::VT_UI2;
+    unsafe {
+        let fr = d.GetFrame(0)?;
+        let turned = || -> Option<u16> {
+            let q = fr.GetMetadataQueryReader().ok()?;
+            let mut v = Default::default();
+            [windows::core::w!("/app1/ifd/{ushort=274}"), windows::core::w!("/ifd/{ushort=274}")].into_iter().find_map(|n| q.GetMetadataByName(n, &mut v).ok())?;
+            let v = &v.Anonymous.Anonymous;
+            (v.vt == VT_UI2).then(|| v.Anonymous.uiVal)
+        };
+        let how = match turned().unwrap_or(1) {
+            2 => WICBitmapTransformFlipHorizontal,
+            3 => WICBitmapTransformRotate180,
+            4 => WICBitmapTransformFlipVertical,
+            5 => WICBitmapTransformOptions(WICBitmapTransformRotate270.0 | WICBitmapTransformFlipHorizontal.0),
+            6 => WICBitmapTransformRotate90,
+            7 => WICBitmapTransformOptions(WICBitmapTransformRotate90.0 | WICBitmapTransformFlipHorizontal.0),
+            8 => WICBitmapTransformRotate270,
+            _ => WICBitmapTransformRotate0,
+        };
+        let (mut a, mut b) = (0, 0);
+        fr.GetSize(&mut a, &mut b)?;
+        if a == 0 || b == 0 || w == 0 || h == 0 {
+            return Err(E_FAIL.into());
+        }
+        let lies = matches!(how.0 & 3, 1 | 3);
+        let (ow, oh) = if lies { (b, a) } else { (a, b) };
+        let k = (w as f64 / ow as f64).max(h as f64 / oh as f64);
+        let size = |n: u32, least: u32| ((n as f64 * k).round() as u32).max(least);
+        let (sw, sh) = (size(ow, w), size(oh, h));
+        let s = f.CreateBitmapScaler()?;
+        let (tw, th) = if lies { (sh, sw) } else { (sw, sh) };
+        s.Initialize(&fr, tw, th, if k < 1.0 { WICBitmapInterpolationModeFant } else { WICBitmapInterpolationModeHighQualityCubic })?;
+        // Kept in memory, or turning it would read the file again for every line.
+        let there = f.CreateBitmapFromSource(&s, WICBitmapCacheOnLoad)?;
+        let r = f.CreateBitmapFlipRotator()?;
+        r.Initialize(&there, how)?;
+        let p = copy_out(f, &r.cast()?, 0)?;
+        let (x, y) = ((p.w - w) / 2, (p.h - h) / 2);
+        let mut bgra = Vec::with_capacity(w as usize * h as usize * 4);
+        for row in y..y + h {
+            let at = (row as usize * p.w as usize + x as usize) * 4;
+            bgra.extend_from_slice(&p.bgra[at..at + w as usize * 4]);
+        }
+        // Black behind what is see-through.
+        bgra.iter_mut().skip(3).step_by(4).for_each(|a| *a = 255);
+        Ok(Pixels { w, h, bgra })
+    }
+}
+pub fn cover(path: &str, w: u32, h: u32) -> Result<Pixels> {
+    unsafe {
+        let f = wic()?;
+        let d = f.CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
+        covering(&f, &d, w, h)
+    }
+}
+pub fn cover_of(bytes: &[u8], w: u32, h: u32) -> Result<Pixels> {
+    unsafe {
+        let f = wic()?;
+        let s = f.CreateStream()?;
+        s.InitializeFromMemory(bytes)?;
+        let d = f.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?;
+        covering(&f, &d, w, h)
     }
 }
 /// Decode a picture file, scaled down so that its longer side is at most `max` (0: as it is).

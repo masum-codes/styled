@@ -100,7 +100,7 @@ impl App {
         // Its words are dark or light as Windows says, whatever Styled is.
         let dark = util::reg_u32(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme") == Some(0);
         let pal = Palette::new(dark, self.st.pal.accent, c.look.tint).finish(c.look.finish);
-        let settings = (may("settings") && c.general.settings).then(|| style(SETTINGS, &pal, c.look.corners, self.solid()));
+        let settings = (may("settings") && c.general.settings).then(|| style(SETTINGS, &pal, c.look.corners, self.solid() || !self.st.look.transparency));
         setstyle::SETTINGS.set(settings, LIB);
     }
 }

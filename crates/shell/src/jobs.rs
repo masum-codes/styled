@@ -111,6 +111,10 @@ pub enum Msg {
     LookPicture(String),
     /// Somebody else put up another picture.
     WallGone,
+    /// The file the user chose as a wallpaper, or nothing if Windows cannot show it.
+    WallOwn(Option<String>),
+    /// The window for choosing one is closed.
+    WallChosen,
     /// Ours is painted, so its colours can be looked at.
     WallThere,
     /// The colour of what is behind the dynamic island.

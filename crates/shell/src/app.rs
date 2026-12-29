@@ -1803,6 +1803,17 @@ impl App {
             Msg::Look(t) => self.look_ready(t),
             Msg::LookPicture(f) => self.look_picture(f),
             Msg::WallThere => self.wallpaper(),
+            // Whoever chooses a video wants to see it move.
+            Msg::WallOwn(Some(f)) => self.set(|c| {
+                c.wall.moves |= styled_platform::film::kind(&f) != Some(styled_platform::film::Kind::Picture);
+                (c.wall.picture, c.wall.file) = (styled_core::config::Wall::OWN.into(), f);
+            }),
+            Msg::WallChosen => {
+                if self.st.put_away == Some(Page::Wall) {
+                    self.open(What::Settings(Page::Wall), None, None);
+                }
+            }
+            Msg::WallOwn(None) => self.say(tr("This file cannot be shown"), tr("Windows cannot open it. Try an MP4, a GIF, a JPG or a PNG")),
             Msg::Beneath(c) => {
                 if self.over_window() {
                     self.beneath(Some(c));
@@ -1849,9 +1860,9 @@ impl App {
         self.gfx.air.set(self.st.ground.map_or(Color::BLACK, Palette::black_over));
         self.cursors(false);
     }
-    /// Without transparency in Windows there is nothing to blur.
+    /// Without transparency in Windows nothing behind can be blurred. The picture of the wallpaper is ours, and needs none.
     pub fn solid(&self) -> bool {
-        !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
+        self.st.cfg.look.glass.solid(self.st.look.transparency)
     }
     pub fn wallpaper_glass(&self) -> bool {
         self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && !util::win11())

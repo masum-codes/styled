@@ -347,7 +347,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Look => {
             l.section(tr("Share your look"));
-            l.button(tr("My look as a code"), tr("Style, colours, bars, widgets, cursors and the wallpaper of Styled. Send it to anybody"), tr("Copy"), Act::LookCopy(false));
+            l.button(tr("My look as a code"), tr("Everything about how it looks, with Styled Mate, sizes and the wallpaper of Styled"), tr("Copy"), Act::LookCopy(false));
             if cfg.wall.picture.is_empty() {
                 l.button(tr("With my own wallpaper"), tr("The picture goes along, a little less sharp. Such a code is very long"), tr("Copy"), Act::LookCopy(true));
             }
@@ -393,6 +393,7 @@ fn rows(l: &mut List, p: Page) {
                 tr("On shows them even when Windows has its own switched off"),
                 picks!(cfg.look.animate, look.animate; tr("On") => Animate::Always, tr("Like Windows") => Animate::LikeWindows, tr("Off") => Animate::Never),
             );
+            l.switch(tr("Animations of Windows"), tr("In apps, and when windows open and close. The same switch as in the settings of Windows"), st.look.animations, Act::WindowsMoves(!st.look.animations));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
             l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);
@@ -825,6 +826,12 @@ fn walls(l: &mut List, st: &State) {
     let w = &st.cfg.wall;
     l.section(tr("Wallpapers of Styled"));
     l.pick(tr("Kind"), tr("Animated ones rest while a window fills the screen"), picks!(w.moves, wall.moves; tr("Animated") => true, tr("Still") => false));
+    l.section(tr("Your own"));
+    let name = std::path::Path::new(&w.file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    l.button(tr("Picture or video"), tr("A picture, a GIF or a video from this computer. Videos play without sound"), tr("Choose a file"), Act::ChooseWall);
+    if !name.is_empty() {
+        wall_row(l, st, &[(format!("{}{}", crate::icons::OWN, w.file), &name, w.own().is_some(), Rc::new(|c: &mut Config| c.wall.picture = styled_core::config::Wall::OWN.into()))]);
+    }
     let (heard, silent) = scene::ALL.split_at(scene::ALL.iter().take_while(|s| s.sound()).count());
     l.section(tr("Made for sound"));
     l.toggle(tr("React to sound"), tr("These six move with the music, a film or a game, and with its beat. Nothing is recorded, and the microphone is not used"), w.sound, |c| c.wall.sound ^= true);
@@ -835,31 +842,35 @@ fn walls(l: &mut List, st: &State) {
     if !w.picture.is_empty() && !w.before.is_empty() {
         l.button(tr("My own picture"), tr("The one that was there before"), tr("Restore"), Act::Set(Rc::new(|c| c.wall.picture.clear())));
     }
-    l.button(tr("Other pictures"), tr("Your own ones and those of Windows"), tr("Choose"), Act::Url("ms-settings:personalization-background".into()));
 }
 fn wall_pictures(l: &mut List, st: &State, of: &'static [styled_core::scene::Scene]) {
-    let w = &st.cfg.wall;
+    for row in of.chunks(3) {
+        let all: Vec<_> = row.iter().map(|s| (format!("{}{}", crate::icons::SCENE, s.name), wall_name(s.name), st.cfg.wall.picture == s.name, Rc::new(|c: &mut Config| c.wall.picture = s.name.into()) as Change)).collect();
+        wall_row(l, st, &all);
+    }
+}
+/// Up to three beside each other: the key of the picture, its name, whether it is the one, and what a click does.
+fn wall_row(l: &mut List, st: &State, row: &[(String, &str, bool, Change)]) {
     // Not among what was searched for: there it is about rows.
     if l.words.is_empty() {
         const HIGH: f32 = 134.0;
-        for row in of.chunks(3) {
-            for (s, r) in row.iter().zip(l.a.cut_top(HIGH).columns(3, 10.0)) {
+        {
+            for ((key, name, on, act), r) in row.iter().zip(l.a.cut_top(HIGH).columns(3, 10.0)) {
                 if l.dry {
                     continue;
                 }
-                let on = w.picture == s.name;
+                let on = *on;
                 let c = l.ui.c;
                 let p = rect(r.x, r.y + 4.0, r.w, HIGH - 32.0);
-                match st.icon(&format!("{}{}", crate::icons::SCENE, s.name)) {
+                match st.icon(key) {
                     Some(b) => l.ui.p.image(&b, p, ROW_RADIUS, 1.0),
                     None => l.ui.p.fill(p, ROW_RADIUS, c.card),
                 }
                 if on {
                     l.ui.p.stroke(p, ROW_RADIUS, 2.5, c.accent);
                 }
-                l.ui.center(wall_name(s.name), rect(r.x, p.bottom() + 3.0, r.w, 20.0), 12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
-                let act = Act::Set(Rc::new(|c: &mut Config| c.wall.picture = s.name.into()));
-                l.ui.spot(p, wall_name(s.name), ROW_RADIUS, act).role = Role::Radio(on);
+                l.ui.center(name, rect(r.x, p.bottom() + 3.0, r.w, 20.0), 12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+                l.ui.spot(p, name, ROW_RADIUS, Act::Set(act.clone())).role = Role::Radio(on);
             }
         }
     }

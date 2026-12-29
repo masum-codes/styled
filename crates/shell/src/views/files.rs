@@ -38,6 +38,8 @@ pub struct Look {
 /// What the explorer shows.
 #[derive(Clone, Default)]
 pub struct Files {
+    /// It is open to choose a picture or a video. Other files are not there then.
+    pub choosing: bool,
     /// `HOME`, the Recycle Bin, or a path.
     pub at: String,
     pub trail: Vec<(String, String)>,
@@ -249,6 +251,7 @@ pub fn draw(ui: &mut Ui) {
                 Some(w) => ui.empty(below, g::INFO, tr("This folder does not open"), w),
                 None if !f.query.is_empty() => ui.empty(below, g::SEARCH, tr("Nothing found"), &f.query),
                 None if f.in_bin() => ui.empty(below, g::DELETE, tr("The Recycle Bin is empty"), ""),
+                None if f.choosing => ui.empty(below, g::FOLDER, tr("No pictures or videos here"), ""),
                 None => ui.empty(below, g::FOLDER, tr("This folder is empty"), tr("Drop files here or paste them")),
             }
         }
@@ -634,10 +637,20 @@ fn row(ui: &mut Ui, e: &Item, r: Rect, on: bool, ghost: bool, naming: bool) {
 
 // What can be done with the chosen ones, in a small bar like those of the taskbar.
 
+/// The button that takes the file, or opens the folder. Only where one is chosen.
+fn take(f: &Files) -> Option<&'static str> {
+    match f.picked()[..] {
+        [e] if f.choosing && !f.asks() && !f.in_bin() => Some(if e.folder { tr("Open") } else { tr("Choose") }),
+        _ => None,
+    }
+}
 fn tools(f: &Files) -> Vec<(char, &'static str, FileAct)> {
     if f.asks() {
         // The way out is where the button was: clicking twice deletes nothing.
         return vec![(g::DELETE, tr("Delete for good"), FileAct::Sure), (g::CLOSE, tr("Cancel"), FileAct::NotSure)];
+    }
+    if f.choosing {
+        return if f.picked().iter().any(|e| !e.folder) && f.chosen.len() == 1 { vec![(g::EYE, tr("Preview"), FileAct::Look)] } else { vec![] };
     }
     if f.in_bin() {
         return vec![(g::RESTART, tr("Restore"), FileAct::Restore), (g::DELETE, tr("Delete for good"), FileAct::Delete)];
@@ -668,17 +681,24 @@ fn caption(f: &Files) -> String {
         return tr("Delete {} for good?").replace("{}", &what);
     }
     match f.picked()[..] {
+        [] => tr("Choose a picture, a GIF or a video").into(),
         [e] => e.name.clone(),
         ref v => format!("{} ({})", tr("{} selected").replace("{}", &v.len().to_string()), bytes(v.iter().map(|e| e.size).sum())),
     }
 }
 pub fn bar_size(st: &State, sh: &Shared) -> (f32, f32) {
-    let name = sh.measure(&caption(&st.files), 13.0, 600, None).0.min(if st.files.asks() { 420.0 } else { 220.0 }) + 4.0;
-    (name + 34.0 + tools(&st.files).len() as f32 * 38.0, BAR)
+    let name = sh.measure(&caption(&st.files), 13.0, 600, None).0.min(if st.files.asks() || st.files.choosing { 420.0 } else { 220.0 }) + 4.0;
+    let take = take(&st.files).map_or(0.0, |t| sh.measure(t, 13.0, 600, None).0 + 42.0);
+    (name + 34.0 + take + tools(&st.files).len() as f32 * 38.0, BAR)
 }
 pub fn bar(ui: &mut Ui) {
     let (c, st) = (ui.c, ui.st);
     let mut q = ui.p.area().inset(7.0, 5.0);
+    if let Some(t) = take(&st.files) {
+        let r = q.cut_right(ui.p.measure(t, 13.0, 600) + 36.0).center(ui.p.measure(t, 13.0, 600) + 32.0, 32.0);
+        ui.button(r, None, t, Kind::Primary, go(FileAct::Open));
+        q.cut_right(6.0);
+    }
     for (gl, label, act) in tools(&st.files).into_iter().rev() {
         let r = q.cut_right(38.0).center(34.0, 34.0);
         let bad = matches!(act, FileAct::Delete | FileAct::Sure);

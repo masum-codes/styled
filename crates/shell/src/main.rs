@@ -104,7 +104,7 @@ fn main() {
         taskbar::PLACE => taskbar::place(&args[1..]),
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
         styled_platform::context::SERVE => styled_platform::context::serve(explorer::show_props, explorer::reveal),
-        explorer::FILES | explorer::PROPS | explorer::GOING => end(explorer::run(args[1..].to_vec(), first)),
+        explorer::FILES | explorer::CHOOSE | explorer::PROPS | explorer::GOING => end(explorer::run(args[1..].to_vec(), first)),
         explorer::PIN => {
             let (tx, rx) = std::sync::mpsc::channel();
             let (path, on) = (arg(2).to_string(), arg(1) == "on");

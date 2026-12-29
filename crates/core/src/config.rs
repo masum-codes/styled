@@ -67,6 +67,12 @@ choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
+impl Glass {
+    /// Whether nothing shines through. `windows`: Windows blurs what is behind.
+    pub fn solid(self, windows: bool) -> bool {
+        self == Glass::Solid || self == Glass::Live && !windows
+    }
+}
 impl Size {
     pub fn factor(self) -> f32 {
         match self {
@@ -365,6 +371,8 @@ pub struct SpeechCfg {
 pub struct Wall {
     /// Its name in `scene`; empty is the picture Windows has.
     pub picture: String,
+    /// The picture, GIF or video of the user, for when `picture` is `OWN`. It stays to choose again.
+    pub file: String,
     pub moves: bool,
     /// Those made for it move with the sound that is played.
     pub sound: bool,
@@ -373,9 +381,16 @@ pub struct Wall {
     /// The still picture is on the lock screen too.
     pub lock: bool,
 }
+impl Wall {
+    /// In place of the name of one of ours.
+    pub const OWN: &str = "own";
+    pub fn own(&self) -> Option<&str> {
+        (self.picture == Self::OWN && !self.file.is_empty()).then_some(&self.file)
+    }
+}
 impl Default for Wall {
     fn default() -> Self {
-        Wall { picture: String::new(), moves: true, sound: true, before: String::new(), lock: false }
+        Wall { picture: String::new(), file: String::new(), moves: true, sound: true, before: String::new(), lock: false }
     }
 }
 

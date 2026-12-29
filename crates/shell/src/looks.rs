@@ -6,6 +6,7 @@ use crate::views::topic;
 use crate::wall::{before, tried, NONE};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use styled_core::config::{Animate, Glass, Theme};
 use styled_core::edit::TextBox;
 use styled_core::i18n::tr;
 use styled_core::{scene, share, store};
@@ -36,6 +37,7 @@ struct Before {
     wall: bool,
     ours: String,
     moves: bool,
+    sound: Option<bool>,
     was: String,
     /// The picture Windows had.
     file: String,
@@ -83,7 +85,10 @@ pub fn unpacked(b: &[u8]) -> Option<String> {
 impl App {
     /// The code of our look into the clipboard, with the picture on the desktop or without it.
     pub fn look_copy(&mut self, picture: bool) {
-        let c = self.st.cfg.clone();
+        let mut c = self.st.cfg.clone();
+        // Windows of the others may be light where ours is dark. They are to see what is seen here.
+        c.look.theme = if self.st.pal.dark { Theme::Dark } else { Theme::Light };
+        c.look.animate = if c.look.moves(self.st.look.animations) { Animate::Always } else { Animate::Never };
         // It comes from something that is only here.
         let ours = !picture && scene::find(&c.wall.picture).is_some();
         let here = c.look.accent == "windows" || c.look.accent.is_empty() && c.look.finish.own().is_none() && !ours;
@@ -139,12 +144,16 @@ impl App {
                     file = to.to_string_lossy().into_owned();
                 }
             }
-            Before { look: now, ours: w.picture, moves: w.moves, was: w.before, file, ..Default::default() }
+            Before { look: now, ours: w.picture, moves: w.moves, sound: Some(w.sound), was: w.before, file, ..Default::default() }
         });
         b.wall |= s.wall.is_some() || s.picture.is_some();
         self.look_put(&s);
+        if self.st.cfg.look.glass == Glass::Live && !self.st.look.transparency {
+            // Windows blurs nothing here, and there would be no glass and no tint at all.
+            self.set(|c| c.look.glass = Glass::Wallpaper);
+        }
         if let Some((name, moves)) = s.wall {
-            self.set(|c| (c.wall.picture, c.wall.moves) = (name, moves));
+            self.set(|c| (c.wall.picture, c.wall.moves, c.wall.sound) = (name, moves, s.sound.unwrap_or(c.wall.sound)));
         }
         b.then = share::write(&self.st.cfg, None, None);
         b.save();
@@ -191,7 +200,7 @@ impl App {
         if b.wall && b.ours.is_empty() {
             self.own_picture(b.file);
         } else if b.wall {
-            self.set(|c| (c.wall.picture, c.wall.moves, c.wall.before) = (b.ours, b.moves, b.was));
+            self.set(|c| (c.wall.picture, c.wall.moves, c.wall.sound, c.wall.before) = (b.ours, b.moves, b.sound.unwrap_or(c.wall.sound), b.was));
         }
         let _ = std::fs::remove_file(kept());
         self.st.look_before = false;

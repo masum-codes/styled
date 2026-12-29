@@ -1,0 +1,67 @@
+{
+ "bar": {
+  "all_screens": true,
+  "apps_on": "everywhere",
+  "over_maximized": false,
+  "middle_click_closes": false,
+  "scroll_volume": true,
+  "tray_section": true,
+  "tray_by_ai": true
+ },
+ "island": {
+  "signs": true,
+  "pages": true,
+  "downloads": true,
+  "devices": true,
+  "battery": true,
+  "locks": true,
+  "quiet": true,
+  "copied": false,
+  "rounds": false
+ },
+ "cursor": {
+  "size": 32.0
+ },
+ "alerts": {
+  "badge": "number",
+  "in_pill": true,
+  "sound": true,
+  "tune": "chime",
+  "volume": 1.0,
+  "island_sounds": true,
+  "seconds": 6,
+  "shots": true
+ },
+ "general": {
+  "size": "normal",
+  "menus": true,
+  "files": true
+ },
+ "home": {
+  "media": true,
+  "timer": true,
+  "todo": true,
+  "calendar": true
+ },
+ "search": {
+  "place": null,
+  "all_apps": true
+ },
+ "ai": {
+  "number": "fullest",
+  "count": "left",
+  "detail": "rings"
+ },
+ "mate": {
+  "on": false,
+  "size": 420.0,
+  "who": "Pixel",
+  "look": "",
+  "tells": true
+ },
+ "windows": {
+  "panel": true,
+  "gap": false,
+  "clear": true
+ }
+}

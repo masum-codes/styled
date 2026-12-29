@@ -64,6 +64,23 @@ pub fn set_autostart(on: bool) -> Done {
     }
 }
 
+/// Uninstalling takes the entry away and may leave the settings. A file beside them says that it was there, so that it can come
+/// back with the program.
+fn starts() -> PathBuf {
+    util::data_dir().join("starts.txt")
+}
+fn keep_in_mind(file: &Path, started: bool) {
+    if started {
+        let _ = std::fs::write(file, "Styled started with Windows when it was uninstalled.");
+    } else {
+        let _ = std::fs::remove_file(file);
+    }
+}
+/// Said once only.
+fn started_before(file: &Path) -> bool {
+    std::fs::remove_file(file).is_ok()
+}
+
 fn folder(var: &str, rest: &str) -> PathBuf {
     PathBuf::from(std::env::var_os(var).unwrap_or_default()).join(rest)
 }
@@ -264,7 +281,8 @@ pub fn install() -> Done {
     }
     if other {
         // From now on Windows starts the installed copy, not the downloaded one.
-        if autostart() {
+        let before = started_before(&starts());
+        if autostart() || before {
             start_with(&path)?;
         }
         Command::new(&to).spawn().map_err(wrong)?;
@@ -343,6 +361,9 @@ fn remove(t: &Talk) -> Done {
         styled_platform::wins::stir_all();
         taskbar::restore();
         let _ = claude_undo();
+        if ours && !wipe {
+            keep_in_mind(&starts(), autostart());
+        }
         set_autostart(false)?;
         let _ = std::fs::remove_file(shortcut());
         crate::update::clean_at(&to);
@@ -472,6 +493,15 @@ pub fn claude_line() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn it_starts_again_with_windows_only_if_it_did_before() {
+        let f = std::env::temp_dir().join(format!("styled-starts-{}.txt", std::process::id()));
+        keep_in_mind(&f, true);
+        assert!(started_before(&f) && !started_before(&f));
+        keep_in_mind(&f, true);
+        keep_in_mind(&f, false);
+        assert!(!started_before(&f));
+    }
     #[test]
     fn what_is_offered_beside_another_copy() {
         let (old, own, new) = (Version(0, 5, 0), Version(0, 6, 0), Version(0, 10, 0));

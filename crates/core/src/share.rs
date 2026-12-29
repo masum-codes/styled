@@ -1,7 +1,7 @@
 //! A look as one line of text that anybody can copy and send. Nothing but the text is needed to use it: no account, no
 //! server, no connection. It holds how things look and where they are, and never what somebody has or does: no names, no
 //! programs, no places, no paths. What is read comes from strangers, so only what is listed here is taken from it.
-use crate::config::Config;
+use crate::config::{Alerts, Config, Mate};
 use crate::scene;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Map, Value};
@@ -14,7 +14,7 @@ const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 /// The longest text that is looked at.
 const MOST: usize = 4_000_000;
 
-/// What a look consists of. How large things are is left to everybody's own eyes, and so is what is sent anywhere.
+/// What a look consists of. What is sent anywhere, such as the names of songs for their words, is left to everybody.
 const PARTS: [(&str, &[&str]); 7] = [
     ("look", &["theme", "finish", "corners", "volume_corners", "glass", "tint", "accent", "icon", "font", "style", "speed", "animate", "marquee", "album_colour"]),
     ("bar", &["edge", "order", "panels_float", "greeting", "place", "hide", "reserve_space", "icon_size", "magnify", "labels", "disk"]),
@@ -25,10 +25,33 @@ const PARTS: [(&str, &[&str]); 7] = [
     ("alerts", &["badge_colour"]),
 ];
 
+/// The same since 1.0.11. A code from before says nothing about these, so they stay as they are.
+const MORE: [(&str, &[&str]); 10] = [
+    ("general", &["size", "menus", "files"]),
+    ("bar", &["all_screens", "apps_on", "over_maximized", "middle_click_closes", "scroll_volume", "tray_section", "tray_by_ai"]),
+    ("island", &["signs", "pages", "downloads", "devices", "battery", "locks", "quiet", "copied", "rounds"]),
+    ("cursor", &["size"]),
+    ("alerts", &["badge", "in_pill", "sound", "tune", "volume", "island_sounds", "seconds", "shots"]),
+    ("home", &["media", "timer", "todo", "calendar"]),
+    ("search", &["place", "all_apps"]),
+    ("ai", &["number", "count", "detail"]),
+    ("mate", &["on", "size", "who", "look", "tells"]),
+    ("windows", &["panel", "gap", "clear"]),
+];
+/// Tells that `MORE` is in it.
+const EDITION: &str = "edition";
+
 /// Only what differs from this is written, to keep it short. It must stay as it is, whatever the defaults become:
 /// codes that were sent years ago count on it.
 fn usual() -> Value {
-    serde_json::from_str(include_str!("look1.json")).unwrap_or_default()
+    let mut v: Value = serde_json::from_str(include_str!("look1.json")).unwrap_or_default();
+    let more: Value = serde_json::from_str(include_str!("look2.json")).unwrap_or_default();
+    for (part, keys) in more.as_object().into_iter().flatten() {
+        for (k, x) in keys.as_object().into_iter().flatten() {
+            v[part][k] = x.clone();
+        }
+    }
+    v
 }
 
 #[derive(Debug, PartialEq)]
@@ -45,6 +68,8 @@ pub struct Shared {
     parts: Value,
     /// One of our wallpapers, and whether it moves.
     pub wall: Option<(String, bool)>,
+    /// Whether that moves with the sound that is played.
+    pub sound: Option<bool>,
     /// A wallpaper of their own, as the file of a picture. It is not checked.
     pub picture: Option<Vec<u8>>,
 }
@@ -61,9 +86,13 @@ fn tidy(v: &mut Value) {
 fn parts(c: &Config) -> Value {
     let all = serde_json::to_value(c).unwrap_or_default();
     let mut out = Map::new();
-    for (part, keys) in PARTS {
-        let one: Map<_, _> = keys.iter().filter_map(|k| Some((k.to_string(), all.get(part)?.get(k)?.clone()))).collect();
-        out.insert(part.into(), one.into());
+    for (part, keys) in PARTS.iter().chain(&MORE) {
+        let one = out.entry(*part).or_insert_with(|| json!({}));
+        for k in *keys {
+            if let Some(v) = all.get(part).and_then(|p| p.get(k)) {
+                one[*k] = v.clone();
+            }
+        }
     }
     let mut v = Value::Object(out);
     tidy(&mut v);
@@ -76,7 +105,12 @@ pub fn write(c: &Config, accent: Option<Color>, picture: Option<&[u8]>) -> Strin
     if let Some(a) = accent {
         all["look"]["accent"] = a.hex().into();
     }
+    // The file of it is only here.
+    if c.alerts.tune == "own" {
+        all["alerts"]["tune"] = usual["alerts"]["tune"].clone();
+    }
     let mut out = Map::new();
+    out.insert(EDITION.into(), 2.into());
     for (part, v) in all.as_object().into_iter().flatten() {
         let other: Map<_, _> = v.as_object().into_iter().flatten().filter(|(k, v)| usual.get(part).and_then(|u| u.get(k)) != Some(v)).map(|(k, v)| (k.clone(), v.clone())).collect();
         if !other.is_empty() {
@@ -84,7 +118,7 @@ pub fn write(c: &Config, accent: Option<Color>, picture: Option<&[u8]>) -> Strin
         }
     }
     if picture.is_none() && scene::find(&c.wall.picture).is_some() {
-        out.insert("wall".into(), json!([c.wall.picture, c.wall.moves]));
+        out.insert("wall".into(), json!([c.wall.picture, c.wall.moves, c.wall.sound]));
     }
     let text = Value::Object(out).to_string();
     let mut b = (text.len() as u32).to_le_bytes().to_vec();
@@ -122,14 +156,16 @@ fn opened(b: &[u8]) -> Option<Shared> {
     let parts: Value = serde_json::from_slice(text).ok().filter(Value::is_object)?;
     let wall = parts.get("wall").and_then(|w| Some((w.get(0)?.as_str()?, w.get(1)?.as_bool()?)));
     let wall = wall.filter(|w| scene::find(w.0).is_some()).map(|w| (w.0.to_string(), w.1));
-    Some(Shared { wall, picture: (!picture.is_empty()).then(|| picture.to_vec()), parts })
+    let sound = wall.as_ref().and_then(|_| parts["wall"].get(2)?.as_bool());
+    Some(Shared { wall, sound, picture: (!picture.is_empty()).then(|| picture.to_vec()), parts })
 }
 
 impl Shared {
     /// Everything but the wallpaper. What this Styled does not know stays as it is.
     pub fn put(&self, c: &mut Config) {
         let usual = usual();
-        for (part, keys) in PARTS {
+        let new = self.parts.get(EDITION).and_then(Value::as_u64) >= Some(2);
+        for (part, keys) in PARTS.into_iter().chain(MORE.into_iter().filter(|_| new)) {
             for k in keys {
                 let given = self.parts.get(part).and_then(|p| p.get(k));
                 let Some(v) = given.or_else(|| usual.get(part)?.get(k)) else { continue };
@@ -140,12 +176,23 @@ impl Shared {
                     "island" => one(&mut c.island, k, v),
                     "widgets" => one(&mut c.widgets, k, v),
                     "cursor" => one(&mut c.cursor, k, v),
+                    "general" => one(&mut c.general, k, v),
+                    "home" => one(&mut c.home, k, v),
+                    "search" => one(&mut c.search, k, v),
+                    "ai" => one(&mut c.ai, k, v),
+                    "mate" => one(&mut c.mate, k, v),
+                    "windows" => one(&mut c.windows, k, v),
                     _ => one(&mut c.alerts, k, v),
                 }
             }
         }
         if c.look.font.chars().count() > 64 || c.look.font.contains(char::is_control) {
             c.look.font.clear();
+        }
+        for (s, usual) in [(&mut c.mate.who, Mate::default().who), (&mut c.mate.look, String::new()), (&mut c.alerts.tune, Alerts::default().tune)] {
+            if s.len() > 32 || !s.chars().all(|c| c.is_alphanumeric() || " -_".contains(c)) {
+                *s = usual;
+            }
         }
         c.repair();
     }
@@ -215,6 +262,10 @@ mod tests {
         c.widgets.list[0].at = Some((120.5, 44.0));
         (c.cursor.on, c.cursor.finish, c.cursor.tail) = (true, Some(Finish::Neon), true);
         c.alerts.badge_colour = "#00ff00".into();
+        (c.mate.on, c.mate.who, c.mate.look, c.mate.size, c.cursor.size) = (true, "Robot".into(), "neon".into(), 300.0, 48.0);
+        (c.general.size, c.general.files, c.island.battery, c.island.copied) = (Size::Large, false, false, false);
+        (c.bar.scroll_volume, c.bar.tray_section, c.alerts.badge, c.alerts.volume) = (false, false, Badge::Dot, 0.4);
+        (c.home.todo, c.search.place, c.ai.detail, c.windows.gap) = (false, Some((0.3, 0.2)), Detail::Names, true);
         (c.wall.picture, c.wall.moves) = (scene::ALL[3].name.into(), false);
         c.repair();
         c
@@ -222,7 +273,7 @@ mod tests {
     #[test]
     fn every_part_is_there_and_has_its_usual_value() {
         let (now, usual) = (parts(&Config::default()), usual());
-        for (part, keys) in PARTS {
+        for (part, keys) in PARTS.into_iter().chain(MORE) {
             for k in keys {
                 assert!(now[part].get(k).is_some() && usual[part].get(k).is_some(), "{part}.{k}");
             }
@@ -268,7 +319,7 @@ mod tests {
         assert!(!String::from_utf8_lossy(&raw).contains("Secret"));
         let mut b = a.clone();
         read(&write(&Config::default(), None, None)).unwrap().put(&mut b);
-        assert_eq!((b.general, b.weather, b.bar.pins, b.bar.icons, b.wall, b.cursor.size), (a.general, a.weather, a.bar.pins, a.bar.icons, a.wall, a.cursor.size));
+        assert_eq!((b.general.name, b.weather, b.bar.pins, b.bar.icons, b.wall), (a.general.name, a.weather, a.bar.pins, a.bar.icons, a.wall));
     }
     #[test]
     fn a_stranger_can_only_change_the_look() {
@@ -289,6 +340,28 @@ mod tests {
         assert_eq!((c.look.accent.as_str(), c.look.font.as_str(), c.look.corners, c.island.size, s.wall), ("", "", 0.0, Dynamic::SIZE.1, None));
         assert!(c.widgets.list.len() <= Widgets::MOST && c.look.tint.is_finite());
         assert!(evil(json!([1, 2])).is_err());
+    }
+    /// Written by 1.0.10. What was not in it then stays as it is.
+    #[test]
+    fn a_code_from_before_changes_only_what_is_in_it() {
+        let t = json!({"look": {"corners": 12.0}, "wall": [scene::ALL[2].name, true]}).to_string();
+        let mut b = (t.len() as u32).to_le_bytes().to_vec();
+        b.extend(t.as_bytes());
+        let mut all = sum(&b).to_le_bytes().to_vec();
+        all.extend(b);
+        let s = read(&format!("STYLED1-{}.", coded(&all))).unwrap();
+        let (a, mut c) = (mine(), mine());
+        s.put(&mut c);
+        assert_eq!((&c.mate, &c.general, &c.home, c.cursor.size, c.island.battery), (&a.mate, &a.general, &a.home, a.cursor.size, a.island.battery));
+        assert_eq!((c.look.corners, c.look.finish, s.sound), (12.0, Finish::Smooth, None));
+    }
+    #[test]
+    fn a_sound_of_ones_own_is_not_sent() {
+        let mut a = mine();
+        (a.alerts.tune, a.alerts.own_sound) = ("own".into(), "C:\\Secret.mp3".into());
+        let mut b = Config::default();
+        read(&write(&a, None, None)).unwrap().put(&mut b);
+        assert_eq!((b.alerts.tune.as_str(), b.alerts.own_sound.as_str()), ("chime", ""));
     }
     #[test]
     fn what_is_no_code_is_told_apart() {

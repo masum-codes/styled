@@ -305,6 +305,21 @@ impl App {
             Act::LookPaste => self.look_paste(),
             Act::LookBack => self.look_back(),
             Act::ChooseSound => jobs::choose_sound(&self.link),
+            Act::ChooseWall => {
+                crate::wall::choose(&self.link, self.st.cfg.wall.own().map(String::from));
+                // They would lie over the window for it.
+                self.act(Act::PutAway(Page::Wall), at);
+            }
+            Act::WindowsMoves(on) => {
+                if styled_platform::util::set_animations(on) {
+                    self.st.look.animations = on;
+                    self.look();
+                    self.restyle();
+                    self.dirty |= topic::VIEW;
+                } else {
+                    self.say(tr("That did not work"), tr("Windows did not change its animations"));
+                }
+            }
             Act::ShotLook => {
                 self.st.toast = None;
                 self.dirty |= topic::NOTES;

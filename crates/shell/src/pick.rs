@@ -19,13 +19,19 @@ pub fn file() -> Option<String> {
 pub fn sound() -> Option<String> {
     choose(tr("Sound"), w!("*.wav;*.mp3;*.m4a;*.aac;*.flac;*.wma"))
 }
-fn choose(name: &str, kinds: PCWSTR) -> Option<String> {
+/// A wallpaper: a picture, a GIF or a video.
+pub fn wall() -> Option<String> {
+    use styled_platform::film::{FILMS, PICTURES};
+    let all: Vec<_> = PICTURES.iter().chain(&["gif"]).chain(&FILMS).map(|e| format!("*.{e}")).collect();
+    choose(tr("Pictures and videos"), &HSTRING::from(all.join(";")))
+}
+fn choose(name: &str, kinds: impl Param<PCWSTR>) -> Option<String> {
     unsafe {
         CoUninitialize();
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL).ok()?;
-        let name = HSTRING::from(name);
-        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: kinds }]).ok()?;
+        let (name, kinds) = (HSTRING::from(name), kinds.param());
+        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: kinds.abi() }]).ok()?;
         d.Show(None).ok()?;
         d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(styled_platform::util::take)
     }

@@ -18,6 +18,9 @@ pub const GIF: &str = "gif:";
 /// Our own wallpapers, by name.
 pub const SCENE: &str = "scene:";
 
+/// The wallpaper of the user, by its file.
+pub const OWN: &str = "own:";
+
 /// Slow; runs on a worker thread.
 pub fn load(key: &str) -> Option<Pixels> {
     if let Some(p) = key.strip_prefix("preview:") {
@@ -34,6 +37,9 @@ pub fn load(key: &str) -> Option<Pixels> {
     }
     if let Some(s) = key.strip_prefix(SCENE) {
         return crate::wall::small(s);
+    }
+    if let Some(p) = key.strip_prefix(OWN) {
+        return crate::wall::small_own(p);
     }
     if let Some(s) = key.strip_prefix(crate::mate::SMALL) {
         return crate::mate::small(s);

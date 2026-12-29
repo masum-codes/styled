@@ -15,6 +15,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub static CATCH: AtomicBool = AtomicBool::new(false);
 /// Those that show something only Windows can show. They stay.
 static LEFT: Mutex<Vec<isize>> = Mutex::new(vec![]);
+/// Those that were left to Windows, and since when.
+static STAY: Mutex<Vec<(isize, Instant)>> = Mutex::new(vec![]);
 /// Those nobody can see at the moment.
 static HELD: Mutex<Vec<isize>> = Mutex::new(vec![]);
 fn with<R>(v: &Mutex<Vec<isize>>, f: impl FnOnce(&mut Vec<isize>) -> R) -> R {
@@ -23,6 +25,16 @@ fn with<R>(v: &Mutex<Vec<isize>>, f: impl FnOnce(&mut Vec<isize>) -> R) -> R {
 /// It is there, but not for the user.
 pub fn held(h: isize) -> bool {
     with(&HELD, |v| v.contains(&h))
+}
+/// It was left to Windows, was closed, and is shown again. Windows keeps such windows, and then shows something else in them.
+fn back(h: isize) -> bool {
+    let mut v = STAY.lock().unwrap_or_else(|e| e.into_inner());
+    // Shown several times at once, it is still the same.
+    let again = v.iter().any(|x| x.0 == h && x.1.elapsed() > Duration::from_secs(1));
+    if again {
+        v.retain(|x| x.0 != h);
+    }
+    again
 }
 fn visible(h: isize) -> bool {
     unsafe { IsWindowVisible(hwnd(h)) }.as_bool()
@@ -82,8 +94,12 @@ pub fn let_go(h: isize) {
 }
 /// A new window of Windows' explorer: hidden from now on, if it is to be caught.
 pub fn take_hold(h: isize) -> bool {
+    let again = back(h);
     let mut left = LEFT.lock().unwrap_or_else(|e| e.into_inner());
     left.retain(|x| unsafe { IsWindow(Some(hwnd(*x))) }.as_bool());
+    if again {
+        left.retain(|x| *x != h);
+    }
     if left.contains(&h) {
         return false;
     }
@@ -94,6 +110,10 @@ pub fn take_hold(h: isize) -> bool {
 }
 /// It stays as it is.
 pub fn leave(h: isize) {
+    let mut v = STAY.lock().unwrap_or_else(|e| e.into_inner());
+    v.retain(|x| x.0 != h && unsafe { IsWindow(Some(hwnd(x.0))) }.as_bool());
+    v.push((h, Instant::now()));
+    drop(v);
     seen(h, true);
     unsafe {
         let _ = SetForegroundWindow(hwnd(h));
@@ -153,32 +173,48 @@ fn place(name: &str) -> Option<Shown> {
     // Archives are files, and only Windows opens them like folders. Of what only the shell knows, phones are ours; they have the name of a device.
     (std::path::Path::new(name).is_dir() || crate::drives::is_shell(name) && name.contains(r"\\?\")).then(|| Shown::Folder(name.into()))
 }
+/// The folder of a view.
+fn item_of(v: &IShellView) -> Result<IShellItem> {
+    unsafe {
+        let v = v.cast::<IFolderView>()?;
+        if let Ok(i) = v.GetFolder::<IShellItem>() {
+            return Ok(i);
+        }
+        let p = v.GetFolder::<IPersistFolder2>()?.GetCurFolder()?;
+        let i = SHCreateItemFromIDList(p);
+        CoTaskMemFree(Some(p as _));
+        i
+    }
+}
+/// A library is several folders as one. We show the one where new files go.
+fn library(i: &IShellItem) -> Option<String> {
+    unsafe {
+        let l: IShellLibrary = CoCreateInstance(&ShellLibrary, None, CLSCTX_INPROC_SERVER).ok()?;
+        l.LoadLibraryFromItem(i, STGM_READ.0).ok()?;
+        l.GetDefaultSaveFolder::<IShellItem>(DSFT_DETECT).ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(take)
+    }
+}
 /// What it shows. `None` for what we have no window for. Takes until Windows knows it itself, on a thread that may show windows.
 pub fn look(h: isize) -> Option<Shown> {
     let since = Instant::now();
     let nap = || std::thread::sleep(Duration::from_millis(12));
-    let view = loop {
-        let v = browser(h).and_then(|b| unsafe { b.QueryActiveShellView() });
-        if let Ok(v) = v {
+    let (view, item, name) = loop {
+        let one = || -> Result<_> {
+            let v = unsafe { browser(h)?.QueryActiveShellView() }?;
+            let i = item_of(&v)?;
+            let n = unsafe { i.GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING) }.map(take)?;
+            Ok((v, i, n))
+        };
+        if let Ok(v) = one() {
             break v;
         }
-        if since.elapsed() > Duration::from_secs(3) || !unsafe { IsWindow(Some(hwnd(h))) }.as_bool() {
+        // While the computer is busy it takes longer than one would think.
+        if since.elapsed() > Duration::from_secs(8) || !unsafe { IsWindow(Some(hwnd(h))) }.as_bool() {
             return None;
         }
         nap();
     };
-    let name = || -> Result<String> {
-        unsafe {
-            if let Ok(i) = view.cast::<IFolderView>().and_then(|v| v.GetFolder::<IShellItem>()) {
-                return i.GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING).map(take);
-            }
-            let p = view.cast::<IFolderView>()?.GetFolder::<IPersistFolder2>()?.GetCurFolder()?;
-            let n = SHGetNameFromIDList(p, SIGDN_DESKTOPABSOLUTEPARSING).map(take);
-            CoTaskMemFree(Some(p as _));
-            n
-        }
-    };
-    let at = place(&name().ok()?)?;
+    let at = place(&name).or_else(|| library(&item).and_then(|p| place(&p)))?;
     let Shown::Folder(folder) = &at else { return Some(at) };
     // Whoever wants to show a file chooses it a moment later.
     let v: IFolderView2 = view.cast().ok()?;
@@ -213,6 +249,23 @@ mod tests {
         assert!(place(r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\\\?\usb#vid_04e8").is_some());
         assert_eq!(place(r"C:\Windows\explorer.exe"), None);
     }
+    #[test]
+    fn one_that_was_left_is_new_when_it_comes_back() {
+        let ago = |s| Instant::now().checked_sub(Duration::from_secs(s)).unwrap();
+        STAY.lock().unwrap().extend([(-5, ago(3)), (-6, ago(0))]);
+        assert_eq!([back(-5), back(-5), back(-6), back(-7)], [true, false, false, false]);
+    }
+    /// What the window whose number is in `STYLED_LOOK` shows.
+    #[test]
+    #[ignore]
+    fn what_a_window_shows() {
+        let Some(h) = std::env::var("STYLED_LOOK").ok().and_then(|v| v.parse().ok()) else { return };
+        let s = std::thread::spawn(move || {
+            let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+            look(h)
+        });
+        println!("shows {:?}", s.join().unwrap().map(|s| format!("{s:?}").rsplit('\\').next().map(String::from)));
+    }
     /// Opens windows of Windows' explorer and says how long it takes to know what they show.
     #[test]
     #[ignore]
@@ -232,6 +285,7 @@ mod tests {
                 (r#"/select,"C:\Windows\regedit.exe""#, Shown::Chosen(r"C:\Windows\regedit.exe".into())),
                 (r#"/select,"C:\Windows\Web""#, Shown::Chosen(r"C:\Windows\Web".into())),
                 ("", Shown::Home),
+                ("shell:VideosLibrary", crate::folder::known_folder(&FOLDERID_Videos).map(Shown::Folder).unwrap()),
             ] {
                 let before = all();
                 let since = Instant::now();

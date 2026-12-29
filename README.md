@@ -102,7 +102,7 @@ which you add yourself in *Settings → Voice typing*.
 - **AI plan limits** of Claude, Codex, Antigravity and [anything else](#limits-from-anywhere), one small ring each.
 - **Settings app of Windows** in the colours, glass and corners of Styled, with a side menu that moves smoothly, if you leave that switch on.
 - **Looks**: fifteen styles of glass, six of them with colours of their own, light and dark, accent, colour of the icon, corners, transparency, fonts, sizes.
-- **Wallpapers** of its own, still or animated. Six of them move with the sound of the computer and its beat.
+- **Wallpapers** of its own, still or animated, or any picture, GIF or video of yours. Six of them move with the sound of the computer and its beat.
 - **Share your look**: one click copies it as a code. Whoever uses it in their Styled gets the same style, bars, widgets, cursors and wallpaper,
   without the internet. It holds nothing private, and your own look can be put back.
 - **Movement** of its own: windows grow out of their icon and go back into it. There is a calm style, three speeds, and none at all when Windows is told so.
