@@ -216,7 +216,7 @@ pub fn drop(a: &mut Art, act: Act, c: &Cue) {
             }
         }
         Act::Dance => {
-            let b = beat(t);
+            let b = c.k * beat(t);
             a.sm(0.0, 0.0, |a| {
                 for x in [-52.0, 52.0] {
                     a.g.el(x, -6.0 - si(t * TAU + x).abs() * 34.0, 5.0, 6.0, fade(p.q[1], 0.9));
@@ -469,7 +469,7 @@ pub fn puff(a: &mut Art, act: Act, c: &Cue) {
             a.win();
         }
         Act::Dance => {
-            let (b, s) = (beat(t), side(t));
+            let (b, s) = (c.k * beat(t), c.k * side(t));
             a.sm(0.0, up(-34.0) - 14.0 * b, |a| {
                 if b > 0.45 {
                     bolt(a, s * 14.0, 36.0);
@@ -830,7 +830,7 @@ pub fn fold(a: &mut Art, act: Act, c: &Cue) {
         // Now and then as a windmill.
         Act::Dance => {
             let q = t % 4.0;
-            let (m, b, s) = (seg(q, 1.6, 1.9) * (1.0 - seg(q, 3.6, 3.9)), beat(t), side(t));
+            let (m, b, s) = (seg(q, 1.6, 1.9) * (1.0 - seg(q, 3.6, 3.9)), c.k * beat(t), c.k * side(t));
             a.notes(n, 118.0, -90.0);
             a.sm(0.0, 0.0, |a| {
                 if m < 0.5 {
@@ -1134,7 +1134,7 @@ pub fn orbit(a: &mut Art, act: Act, c: &Cue) {
             a.win();
         }
         Act::Dance => {
-            let (b, s) = (beat(t), si(t * TAU));
+            let (b, s) = (c.k * beat(t), c.k * si(t * TAU));
             a.notes(n, 130.0, -80.0);
             a.sm(s * 7.0, up(-10.0) - 6.0 * b, |a| globe(a, Or { tilt: 0.34 * si(t * TAU + 1.2), ringy: 4.0 + 8.0 * si(t * PI), ry: 0.2 + 0.08 * co(t * TAU), moon: Some(t * 5.0), far: 62.0, rot: -s * 0.12, f: f(Mood::Happy, (0.0, 0.0)), ..Default::default() }))
         }
@@ -1420,7 +1420,7 @@ pub fn inky(a: &mut Art, act: Act, c: &Cue) {
             }
         }
         Act::Dance => {
-            let (b, s) = (beat(t), side(t));
+            let (b, s) = (c.k * beat(t), c.k * side(t));
             a.notes(n, 135.0, -90.0);
             a.sm(0.0, 0.0, |a| octopus(a, In {
                 hy: -7.0 * si(PI * b), rot: s * 0.12 * (1.0 - b), sx: 1.0 + 0.06 * b, sy: 1.0 - 0.06 * b, f: f(Mood::Happy, (0.0, 0.0)),
@@ -1696,7 +1696,7 @@ pub fn shelly(a: &mut Art, act: Act, c: &Cue) {
             a.win();
         }
         Act::Dance => {
-            let (b, s) = (beat(t), side(t));
+            let (b, s) = (c.k * beat(t), c.k * side(t));
             a.notes(n, 130.0, -120.0);
             a.sm(0.0, 0.0, |a| snail(a, Sn { sway: s * 8.0 * (1.0 - b), stalk: 1.0 + 0.2 * b, rot: t * 5.0, shy: -4.0 * b, hy: -5.0 * b, f: f(Mood::Happy, (0.0, 0.0)), ..Default::default() }, hang, none))
         }

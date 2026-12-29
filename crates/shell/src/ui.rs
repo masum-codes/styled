@@ -470,6 +470,29 @@ pub fn measure(w: f32) -> (f32, f32, f32) {
 pub fn panes(p: &Painter, r: Rect, col: Color) {
     split(p, r, &shine(col));
 }
+/// The same as a picture of so many pixels, for where an icon is wanted.
+pub fn mark(col: Color, side: u32) -> styled_platform::image::Pixels {
+    let edge = side as f32 * 0.05;
+    let w = side as f32 - 2.0 * edge;
+    let ((small, gap, round), light) = (measure(w), shine(col));
+    let (big, far) = (w - gap - small, w - small);
+    let of = [(0.0, 0.0, big, big), (far, 0.0, small, big), (0.0, far, small, small), (small + gap, far, big, small)];
+    let mut bgra = Vec::with_capacity((side * side * 4) as usize);
+    for n in 0..side * side {
+        let (x, y) = ((n % side) as f32 + 0.5 - edge, (n / side) as f32 + 0.5 - edge);
+        // How much of the pixel is inside: from its distance to the edge.
+        let inside = |(l, t, pw, ph): (f32, f32, f32, f32)| {
+            let (dx, dy) = ((x - l - pw / 2.0).abs() - pw / 2.0 + round, (y - t - ph / 2.0).abs() - ph / 2.0 + round);
+            (0.5 + round - dx.max(0.0).hypot(dy.max(0.0)) - dx.max(dy).min(0.0)).clamp(0.0, 1.0)
+        };
+        let a = of.iter().map(|r| inside(*r)).fold(0.0, f32::max);
+        let at = ((x + y) / (2.0 * w)).clamp(0.0, 1.0) * 2.0;
+        let (c, d, k) = if at < 1.0 { (light[0].1, light[1].1, at) } else { (light[1].1, light[2].1, at - 1.0) };
+        let v = |c: f32, d: f32| ((c + (d - c) * k) * a * 255.0).round() as u8;
+        bgra.extend([v(c.b, d.b), v(c.g, d.g), v(c.r, d.r), (a * 255.0).round() as u8]);
+    }
+    styled_platform::image::Pixels { w: side, h: side, bgra }
+}
 /// The light of the mark of clear glass: what is behind shows through.
 fn clear(col: Color) -> [(f32, Color); 3] {
     [(0.0, col.alpha(0.92)), (0.5, col.alpha(0.62)), (1.0, col.alpha(0.38))]

@@ -10,6 +10,7 @@ pub mod home;
 pub mod menu;
 pub mod props;
 pub mod quick;
+pub mod run;
 pub mod settings;
 pub mod speech;
 pub mod start;
@@ -68,6 +69,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Spot => tr("Search").into(),
         What::Code => tr("Login code").into(),
         What::Clips => tr("Clipboard").into(),
+        What::Run => tr("Run").into(),
         What::Shot => tr("Screenshot").into(),
         What::Update => tr("New version").into(),
         What::Quick(_) => tr("Quick settings").into(),
@@ -120,6 +122,7 @@ pub fn topics(w: &What) -> u32 {
         What::Code => PILL | VIEW,
         What::Clips => LISTS | ICONS | EDIT | VIEW | CLOCK | PICK,
         What::Shot => PILL | LISTS | ICONS | VIEW,
+        What::Run => VIEW | EDIT | ICONS,
         What::Update => UPDATE | VIEW,
         What::Switcher => VIEW | ICONS | EDIT,
         What::Files => VIEW | ICONS | EDIT | STATS,
@@ -222,6 +225,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Spot => start::spot_size(st, ctx),
         What::Code => bar::CODE_SIZE,
         What::Clips => clips::size(ctx),
+        What::Run => run::size(st, sh),
         What::Shot => clips::shot_size(st),
         What::Update => update::size(st, sh, ctx),
         What::Switcher => switcher::size(st, ctx),
@@ -260,7 +264,7 @@ pub fn radius(st: &State, w: &What, h: f32) -> f32 {
     let q = match w {
         What::Volume => return st.cfg.look.volume_radius().min(h / 2.0),
         // These fill a window, and Windows rounds that.
-        What::Files | What::Props | What::Going => return if st.files.maxed || st.cfg.look.round() < 0.1 { 0.0 } else { 8.0 },
+        What::Files | What::Props | What::Going | What::Settings(_) => return if st.files.maxed || st.maxed || st.cfg.look.round() < 0.1 { 0.0 } else { 8.0 },
         // It has corners of its own, in every style.
         What::Dynamic => return (h / 2.0).min(styled_core::config::Dynamic::CORNERS_MAX) * st.cfg.island.round(),
         What::Island(_) => (h / 2.0).min(24.0),
@@ -269,7 +273,7 @@ pub fn radius(st: &State, w: &What, h: f32) -> f32 {
         What::Menu(_) => 18.0,
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
-        What::Clips => 22.0,
+        What::Clips | What::Run => 22.0,
         What::Zones => 20.0,
         What::Widget(_) | What::Weather | What::Windows(_) | What::Card(..) => 24.0,
         _ => 28.0,
@@ -285,6 +289,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Spot => start::spot(ui),
         What::Code => bar::code(ui),
         What::Clips => clips::draw(ui),
+        What::Run => run::draw(ui),
         What::Shot => clips::shot(ui),
         What::Update => update::draw(ui),
         What::Switcher => switcher::draw(ui),

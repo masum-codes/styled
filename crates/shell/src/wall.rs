@@ -146,7 +146,6 @@ pub fn choose(link: &Link, now: Option<String>) {
     let link = link.clone();
     util::thread("choose a wallpaper", move || {
         let Some(f) = crate::explorer::choose(now) else { return };
-        link.send(Msg::WallChosen);
         let Some(f) = f else { return };
         // Not on that thread, which belongs to the window for choosing.
         util::thread("look at a wallpaper", move || {

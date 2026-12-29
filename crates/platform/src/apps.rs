@@ -304,11 +304,17 @@ fn shown(it: &IShellItem, px: i32) -> Option<Pixels> {
 }
 /// The picture Windows has for any phone.
 fn phone(px: i32) -> Option<Pixels> {
-    const PHONE: i32 = 706;
-    let lib = format!(r"{}\System32\wpdshext.dll", std::env::var("SystemRoot").ok()?);
+    of_windows("wpdshext.dll", 706, px)
+}
+/// The one of its Run window.
+pub fn run_icon(px: i32) -> Option<Pixels> {
+    of_windows("shell32.dll", 25, px)
+}
+fn of_windows(lib: &str, id: i32, px: i32) -> Option<Pixels> {
+    let lib = format!(r"{}\System32\{lib}", std::env::var("SystemRoot").ok()?);
     unsafe {
         let mut h = HICON::default();
-        SHDefExtractIconW(&HSTRING::from(lib), -PHONE, 0, Some(&mut h), None, px as u32).ok().ok()?;
+        SHDefExtractIconW(&HSTRING::from(lib), -id, 0, Some(&mut h), None, px as u32).ok().ok()?;
         let p = image::from_hicon(h);
         let _ = DestroyIcon(h);
         p

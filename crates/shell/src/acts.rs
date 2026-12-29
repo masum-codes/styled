@@ -51,7 +51,6 @@ impl App {
                 self.open(w, Some(at.monitor), from)
             }
             Act::Toggle(w) => {
-                self.find_panel(&w);
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
@@ -59,12 +58,14 @@ impl App {
                     self.open(w, Some(at.monitor), from)
                 }
             }
+            Act::Close if at.monitor == crate::frame::ID => self.shut_settings(),
             Act::Close => self.close(true),
-            Act::PutAway(p) => {
-                self.close(true);
-                self.st.put_away = Some(p);
-                self.dirty |= topic::APPS;
-            }
+            Act::Shrink => self.frame_small(),
+            Act::RunGo => self.run_go(false),
+            Act::RunList => self.run_list(),
+            Act::RunPick(i) => self.run_pick(i),
+            Act::RunBrowse => self.run_browse(),
+            Act::Enlarge => self.frame_large(),
 
             Act::App(id) => self.app(&id, at.monitor),
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
@@ -307,8 +308,6 @@ impl App {
             Act::ChooseSound => jobs::choose_sound(&self.link),
             Act::ChooseWall => {
                 crate::wall::choose(&self.link, self.st.cfg.wall.own().map(String::from));
-                // They would lie over the window for it.
-                self.act(Act::PutAway(Page::Wall), at);
             }
             Act::WindowsMoves(on) => {
                 if styled_platform::util::set_animations(on) {
@@ -678,7 +677,7 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
-            Field::Search | Field::Filter | Field::Clips | Field::Setting => {}
+            Field::Search | Field::Filter | Field::Clips | Field::Setting | Field::Run => {}
             Field::Tongue => self.first_tongue(),
             // Of the windows with files.
             Field::Files | Field::FilePath | Field::FileName | Field::PropName | Field::PropTarget | Field::PropArgs | Field::PropIn | Field::PropNote | Field::PropUrl | Field::PropKey => {}

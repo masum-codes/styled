@@ -271,10 +271,9 @@ impl App {
         }
     }
     pub fn restyle_board(&mut self) {
-        let (solid, use_wall) = (self.solid(), self.wallpaper_glass());
+        let Some((solid, wall)) = self.board.as_ref().map(|b| self.ground(b.m.id)) else { return };
         if let Some(b) = &mut self.board {
-            let wall = self.walls.get(&b.m.id).filter(|_| use_wall);
-            let _ = b.restyle(&self.st, self.motion, solid, wall);
+            let _ = b.restyle(&self.st, self.motion, solid, wall.as_ref());
         }
     }
     pub fn refresh_board(&mut self, dirty: u32) -> bool {

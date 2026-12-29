@@ -6,6 +6,23 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
+## 1.0.12
+
+- No frame around the logo of a browser in the dynamic island, where a video or a song has no cover of its own.
+- The tint works on every computer. Where transparency is off in Windows, or the battery is being saved, *Live* was a plain colour, and the
+  tint did nothing. The blurred wallpaper takes over there now. This puts itself right after the update, for looks taken over from others too.
+- The slider for the tint is only there when it does something: not with *Solid*.
+- *Show names while pointing* did nothing. Turned off, the bar no longer shows the names of apps without a window.
+- When an app or Windows itself lets you choose a file, as for the wallpaper in the settings of Windows, Styled's file explorer opens for it,
+  without the one of Windows flashing up before. Saving, choosing a folder, and programs that run as administrator still use the window of Windows.
+- The settings of Styled are a window like that of any other app: they stay open when you click elsewhere, other windows can cover them, and
+  they can be made larger, maximised, snapped to a side and found with Alt + Tab. They glide to their new size.
+- Win + R opens a Run window in your style, with what you ran before, *Browse* and, with Ctrl + Shift + Enter, starting as administrator. It also
+  comes where Windows would show its own. *Settings → General → Run window* turns it off.
+- Styled Mate puts its headphones on as soon as music plays and keeps them on until it stops, in quiet songs too. It moves with the beat, more in
+  strong parts and less in calm ones. It hears only the player that the dynamic island shows, not games, calls or notifications.
+- The icon of Styled's settings on the bar has the colour of the Start icon.
+
 ## 1.0.11
 
 - Your own wallpaper, still or moving: *Settings → Wallpaper → Choose a file* opens Styled's file explorer to pick a picture, a GIF or a video. Videos

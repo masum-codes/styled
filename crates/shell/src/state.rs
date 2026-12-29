@@ -33,6 +33,8 @@ pub enum What {
     Code,
     /// What was copied, to choose from.
     Clips,
+    /// A line to be started.
+    Run,
     /// The screenshot that was just taken.
     Shot,
     /// A new version, and what is new in it.
@@ -185,6 +187,8 @@ pub enum Field {
     Filter,
     /// The search in what was copied.
     Clips,
+    /// What is to be started.
+    Run,
     /// The key for GIPHY.
     Giphy,
     /// The search in the settings.
@@ -351,11 +355,25 @@ pub enum Session {
 /// A change to the settings.
 pub type Change = Rc<dyn Fn(&mut Config)>;
 
+/// What the Run window shows besides its line.
+#[derive(Default)]
+pub struct RunBox {
+    /// What was typed before, the newest first, whether that is shown, and which one is chosen.
+    pub list: Vec<String>,
+    pub open: bool,
+    pub at: Option<usize>,
+    pub failed: String,
+}
 /// What happens when something is clicked.
 #[derive(Clone)]
 pub enum Act {
     None,
     Files(FileAct),
+    /// Start what was typed, show what was typed before, take one of those, look for a file.
+    RunGo,
+    RunList,
+    RunPick(usize),
+    RunBrowse,
     /// Speak, and have it typed in English; or stop that.
     Dictate,
     ForgetKey,
@@ -367,8 +385,9 @@ pub enum Act {
     Open(What),
     Toggle(What),
     Close,
-    /// Minimise the settings, open at this page.
-    PutAway(Page),
+    /// The buttons at the top of the settings: away to the bar, and as large as the screen or back.
+    Shrink,
+    Enlarge,
     App(String),
     Windows(String),
     Launch(String),
@@ -686,6 +705,7 @@ pub struct State {
     pub wanted: RefCell<HashSet<String>>,
 
     pub track: Option<os::media::Track>,
+    pub run: RunBox,
     pub players: Vec<os::media::Player>,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub sound: os::audio::Sound,
@@ -732,8 +752,8 @@ pub struct State {
     pub agents: Option<Vec<Agent>>,
     pub code: Option<Code>,
     pub shot: Option<Shot>,
-    /// Settings that were minimised, and the page they show.
-    pub put_away: Option<Page>,
+    /// The window with the settings is as large as the screen.
+    pub maxed: bool,
     pub volume_until: Option<Instant>,
     /// The bar and the dynamic island are being arranged with the pointer.
     pub moving: bool,
@@ -855,6 +875,7 @@ impl State {
             icons: Default::default(),
             wanted: Default::default(),
             track: None,
+            run: Default::default(),
             players: vec![],
             cover: None,
             sound: Default::default(),
@@ -888,7 +909,7 @@ impl State {
             answered: None,
             code: None,
             shot: None,
-            put_away: None,
+            maxed: false,
             volume_until: None,
             moving: false,
             look_before: false,
@@ -980,6 +1001,17 @@ impl State {
     }
     /// The picture for an app or file, or nothing yet; a missing one is asked for.
     pub fn icon(&self, key: &str) -> Option<Rc<Bitmap>> {
+        if self.ours(key) {
+            // At once: while a colour is being chosen there is another one all the time.
+            let key = format!("{}{}", crate::icons::MARK, self.icon_colour().hex());
+            let mut icons = self.icons.borrow_mut();
+            if !icons.contains_key(&key) {
+                icons.retain(|k, _| !k.starts_with(crate::icons::MARK));
+                let p = crate::ui::mark(self.icon_colour(), 128);
+                icons.insert(key.clone(), Some(Bitmap::new(p.w, p.h, p.bgra)));
+            }
+            return icons[&key].clone();
+        }
         let icons = self.icons.borrow();
         match icons.get(key) {
             Some(i) => i.clone(),
@@ -988,6 +1020,11 @@ impl State {
                 None
             }
         }
+    }
+    /// Whether this app is Styled itself. Its icon has the colour of the one of Start.
+    fn ours(&self, id: &str) -> bool {
+        thread_local!(static ME: String = std::env::current_exe().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default());
+        ME.with(|me| !me.is_empty() && (id.eq_ignore_ascii_case(me) || !id.contains(":\\") && self.app(id).is_some_and(|a| a.target.eq_ignore_ascii_case(me))))
     }
     /// The app behind a notification. Some programs send theirs under a name of their own.
     pub fn sender(&self, n: &os::notify::Note) -> String {

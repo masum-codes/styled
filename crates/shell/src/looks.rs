@@ -6,7 +6,7 @@ use crate::views::topic;
 use crate::wall::{before, tried, NONE};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use styled_core::config::{Animate, Glass, Theme};
+use styled_core::config::{Animate, Theme};
 use styled_core::edit::TextBox;
 use styled_core::i18n::tr;
 use styled_core::{scene, share, store};
@@ -148,10 +148,6 @@ impl App {
         });
         b.wall |= s.wall.is_some() || s.picture.is_some();
         self.look_put(&s);
-        if self.st.cfg.look.glass == Glass::Live && !self.st.look.transparency {
-            // Windows blurs nothing here, and there would be no glass and no tint at all.
-            self.set(|c| c.look.glass = Glass::Wallpaper);
-        }
         if let Some((name, moves)) = s.wall {
             self.set(|c| (c.wall.picture, c.wall.moves, c.wall.sound) = (name, moves, s.sound.unwrap_or(c.wall.sound)));
         }

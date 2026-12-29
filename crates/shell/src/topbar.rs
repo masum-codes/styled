@@ -261,10 +261,9 @@ impl App {
         self.dirty |= topic::VIEW;
     }
     pub fn restyle_top(&mut self) {
-        let (solid, use_wall) = (self.solid(), self.wallpaper_glass());
-        for t in &mut self.tops {
-            let wall = self.walls.get(&t.m.id).filter(|_| use_wall);
-            let _ = t.restyle(&self.st, self.motion, solid, wall);
+        let grounds: Vec<_> = self.tops.iter().map(|t| self.ground(t.m.id)).collect();
+        for (t, (solid, wall)) in self.tops.iter_mut().zip(grounds) {
+            let _ = t.restyle(&self.st, self.motion, solid, wall.as_ref());
         }
     }
     pub fn refresh_top(&mut self, dirty: u32) -> bool {

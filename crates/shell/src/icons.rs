@@ -21,6 +21,11 @@ pub const SCENE: &str = "scene:";
 /// The wallpaper of the user, by its file.
 pub const OWN: &str = "own:";
 
+/// The mark of the app in a colour.
+pub const MARK: &str = "mark:";
+/// The one Windows has for its Run window.
+pub const RUN: &str = "run:";
+
 /// Slow; runs on a worker thread.
 pub fn load(key: &str) -> Option<Pixels> {
     if let Some(p) = key.strip_prefix("preview:") {
@@ -49,6 +54,9 @@ pub fn load(key: &str) -> Option<Pixels> {
     }
     if let Some(p) = key.strip_prefix(FACE) {
         return image::load(p, 128).ok();
+    }
+    if key == RUN {
+        return apps::run_icon(SIZE.load(Relaxed)).map(image::trim);
     }
     if key.starts_with("tray:") || key.is_empty() {
         return None;

@@ -141,7 +141,7 @@ impl App {
         if words.is_empty() {
             return;
         }
-        if let (Some(What::Settings(Page::Speech)), Some(l)) = (self.panel(), live::LANGUAGES.iter().find(|l| tongue::found(l, tr(l.1), &words))) {
+        if let (Some(Page::Speech), Some(l)) = (self.settings(), live::LANGUAGES.iter().find(|l| tongue::found(l, tr(l.1), &words))) {
             self.choose_spoken(l.0);
         }
     }

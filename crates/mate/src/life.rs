@@ -118,13 +118,16 @@ pub struct Mate {
     last: usize,
     clicked: f32,
     speed: P,
-    loud: f32,
-    /// Something with a beat plays, and how far its headphones are on.
+    /// A player plays, and how far its headphones are on.
     music: bool,
     wear: f32,
     /// Until when it dances because it was asked to.
     dances: f32,
     beats: u32,
+    /// When the last beat was that was really heard.
+    heard: f32,
+    /// How much the music moves it.
+    force: f32,
     high: bool,
     hit: f32,
     gap: f32,
@@ -148,7 +151,7 @@ impl Mate {
         let p = told(look, 0.0);
         Ok(Self {
             who, look: look.into(), pen: Pen::new(p)?, dots: Dots::new(p), show: None, px: vec![], before: vec![], size: (0, 0), under: false, dice: seed | 1, words: vec![], weather: None,
-            origin: (0.0, 0.0), unit: 1.0, room: [9999.0; 4], on: None, wishes: vec![], act: Act::Idle, since: 0.0, once: None, next: 14.0, last: 1, clicked: -9.0, speed: (0.0, 0.0), loud: 0.0, music: false, wear: 0.0, dances: -1.0, beats: 0,
+            origin: (0.0, 0.0), unit: 1.0, room: [9999.0; 4], on: None, wishes: vec![], act: Act::Idle, since: 0.0, once: None, next: 14.0, last: 1, clicked: -9.0, speed: (0.0, 0.0), force: 0.7, heard: -9.0, music: false, wear: 0.0, dances: -1.0, beats: 0,
             high: false, hit: -9.0, gap: 0.5, naps: None, back: 0.0, menu: None, tells: None, timer: None, alarm: None, notes: VecDeque::new(), note: None, call: None, missed: None, changes: None,
         })
     }
@@ -334,9 +337,10 @@ impl Mate {
             self.once = None;
         }
 
-        // Music: a short sound is none, and neither ends it a short silence.
-        self.loud = (self.loud + if m.heard.loud { m.gone } else { -m.gone }).clamp(0.0, 3.0);
-        self.music = self.loud > if self.music { 0.5 } else { 1.5 };
+        // Music: what a player plays is some from the first moment to the last, quiet or not. Nothing else is.
+        self.music = m.heard.plays;
+        // Strong music moves it more than a quiet part.
+        self.force += (0.4 + 0.6 * m.heard.force.clamp(0.0, 1.0) - self.force) * (m.gone * 2.5).min(1.0);
         // They come out before it dances, and go away again when it is quiet.
         let on = self.music && self.naps.is_none();
         self.wear = if self.call.as_ref().is_some_and(|c| c.talks) { 0.0 } else { (self.wear + if on { m.gone } else { -m.gone } / 1.5).clamp(0.0, 1.0) };
@@ -345,8 +349,8 @@ impl Mate {
             if (0.28..1.2).contains(&(t - self.hit)) {
                 self.gap += ((t - self.hit) - self.gap) * 0.3;
             }
-            (self.beats, self.hit) = (self.beats + 1, t);
-        } else if t - self.hit > if self.loud > 0.5 { 1.3 } else { 0.5 } {
+            (self.beats, self.hit, self.heard) = (self.beats + 1, t, t);
+        } else if t - self.hit > if t - self.heard < 1.3 { 1.3 } else { self.gap.max(0.5) } {
             // Without a beat to be heard it keeps one of its own.
             (self.beats, self.hit) = (self.beats + 1, t);
         }
@@ -355,8 +359,8 @@ impl Mate {
         // Sleep. The mouse alone does not wake it: a click does, or a while with somebody there.
         self.back = if m.idle > 5.0 { t } else { self.back };
         match self.naps {
-            None if m.idle > NAPS && self.loud < 0.5 && !busy && self.once.is_none() && self.menu.is_none() && self.call.is_none() && self.alarm.is_none() && self.note.is_none() => self.naps = Some(f32::MAX),
-            Some(until) if until == f32::MAX && (self.loud > 1.5 || m.idle < 5.0 && t - self.back > BACK) || t > until => self.wakes(t),
+            None if m.idle > NAPS && !self.music && !busy && self.once.is_none() && self.menu.is_none() && self.call.is_none() && self.alarm.is_none() && self.note.is_none() => self.naps = Some(f32::MAX),
+            Some(until) if until == f32::MAX && (self.music || m.idle < 5.0 && t - self.back > BACK) || t > until => self.wakes(t),
             _ => (),
         }
 
@@ -396,7 +400,7 @@ impl Mate {
         }
         // Now and then something of its own.
         if t > self.next {
-            if !busy && self.calm() && self.loud < 0.5 && self.naps.is_none() && self.once.is_none() {
+            if !busy && self.calm() && !self.music && self.naps.is_none() && self.once.is_none() {
                 self.trick(t);
                 // On a window there is no way to roll along.
                 if self.who == Who::Shelly && m.sits > 0.5 {
@@ -483,7 +487,7 @@ impl Mate {
         }
         if act == Act::Dance {
             // Its own time, in which there are two beats in a second, whatever the music has.
-            return (act, (self.beats as f32 + ((t - self.hit) / self.gap).min(0.98)) / 2.0, 1.0);
+            return (act, (self.beats as f32 + ((t - self.hit) / self.gap).min(0.98)) / 2.0, self.force);
         }
         (act, t - self.since, 1.0)
     }
@@ -751,13 +755,30 @@ mod tests {
         assert!(height(160.0) < height(420.0) && height(420.0) < height(900.0));
     }
     #[test]
+    fn music_is_music_without_a_beat() {
+        let mut p = mate(Who::Pixel);
+        after(&mut p, 0.0, 2.0, |_| ());
+        // Something quiet from a player: the headphones come out at once.
+        after(&mut p, 2.0, 0.5, |m| m.heard.plays = true);
+        assert!(p.wear > 0.3 && p.act != Act::Dance);
+        after(&mut p, 2.5, 6.0, |m| m.heard.plays = true);
+        assert!(p.act == Act::Dance && p.wear == 1.0 && p.force < 0.45 && p.beats >= 8);
+        // The same with a strong beat, which it follows.
+        let was = p.beats;
+        after(&mut p, 8.5, 6.0, |m| m.heard = Heard { plays: true, hit: (1.0 - m.t * 1.25 % 1.0).powi(2), force: 1.0 });
+        assert!(p.force > 0.95 && (6..=9).contains(&(p.beats - was)) && (p.gap - 0.8).abs() < 0.1, "{} {}", p.beats - was, p.gap);
+        // Paused: they go away again.
+        after(&mut p, 14.5, 2.5, |_| ());
+        assert!(p.act != Act::Dance && p.wear == 0.0);
+    }
+    #[test]
     fn nothing_they_do_is_cut_off() {
         each(|who| {
             let mut p = mate(who);
             after(&mut p, 0.0, 2.0, |_| ());
             after(&mut p, 2.0, 3.0, |m| m.clicks = once(2.0)(m) as u32);
             assert!(p.clicked > 0.0);
-            after(&mut p, 5.0, 5.0, |m| m.heard = Heard { loud: true, hit: (1.0 - m.t * 2.0 % 1.0).powi(2) });
+            after(&mut p, 5.0, 5.0, |m| m.heard = Heard { plays: true, hit: (1.0 - m.t * 2.0 % 1.0).powi(2), force: 1.0 });
             assert!(p.act == Act::Dance && p.beats > 8 && p.wear == 1.0, "{who:?}");
             after(&mut p, 10.0, 6.0, |m| m.idle = 500.0);
             assert!(p.act == Act::Sleep && p.wear == 0.0);
@@ -879,7 +900,7 @@ mod tests {
             let (yes, no) = (px(&p, yes), px(&p, no));
             after(&mut p, 9.0, 1.0, |m| m.press = once(9.0)(m).then_some(yes));
             p.told("talk\tAlex\t1", 10.0);
-            after(&mut p, 10.0, 2.0, |m| (m.heard, m.press) = (Heard { loud: true, hit: 0.0 }, once(11.0)(m).then_some(no)));
+            after(&mut p, 10.0, 2.0, |m| (m.heard, m.press) = (Heard { plays: true, ..Default::default() }, once(11.0)(m).then_some(no)));
             // Whatever is heard, it does not dance.
             assert!(p.act == Act::Talk && p.wishes() == [Wish::Answer, Wish::HangUp]);
             p.told("over", 12.0);

@@ -195,7 +195,8 @@ pub fn system_look() -> SystemLook {
         }
         SystemLook {
             dark: reg_u32(HKEY_CURRENT_USER, P, "SystemUsesLightTheme") != Some(1),
-            transparency: reg_u32(HKEY_CURRENT_USER, P, "EnableTransparency") != Some(0),
+            // To save the battery Windows blurs nothing either, whatever the switch says.
+            transparency: reg_u32(HKEY_CURRENT_USER, P, "EnableTransparency") != Some(0) && !crate::power::battery().is_some_and(|b| b.saver),
             animations: anim.as_bool(),
             h24,
             polish: windows::Win32::Globalization::GetUserDefaultUILanguage() & 0x3ff == 0x15 || text(&lang).starts_with("pl"),

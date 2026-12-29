@@ -67,8 +67,8 @@ impl App {
         }
         let Some(key) = vault::get(KEY) else {
             // The same keys put away what they have opened.
-            if self.panel() == Some(&What::Settings(Page::Speech)) {
-                return self.close(true);
+            if self.keyed && self.settings() == Some(Page::Speech) {
+                return self.shut_settings();
             }
             self.st.speech.has_key = false;
             self.open(What::Settings(Page::Speech), None, None);
@@ -126,7 +126,7 @@ impl App {
                 let n = (v * 1000.0) as usize;
                 // Not all of them alike, or it would look like one bar.
                 let l: [f32; 5] = std::array::from_fn(|i| (v * (shape[i] + ((n / (i + 3)) % 5) as f32 * 0.06)).clamp(0.0, 1.0));
-                for s in &self.screens {
+                for s in self.screens.with_frame() {
                     s.levels(Of::Voice, &l, Duration::from_millis(70));
                 }
                 return;

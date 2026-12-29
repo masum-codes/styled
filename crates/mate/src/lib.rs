@@ -574,7 +574,7 @@ pub fn run(pid: u32, tall: f32, sizes: (f32, f32), as_what: (cast::Who, &str), p
         let mut last_input = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
         let idle = if unsafe { GetLastInputInfo(&mut last_input) }.as_bool() { unsafe { GetTickCount() }.wrapping_sub(last_input.dwTime) as f32 / 1000.0 } else { 0.0 };
         let heard = hears();
-        if heard.loud {
+        if heard.plays {
             stirs = stirs.max(0.1);
         }
         // Also if it was pressed and let go since the last picture.

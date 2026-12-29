@@ -30,6 +30,9 @@ pub enum Msg {
     /// A frame is drawn around icons of the desktop from there, or no longer.
     DeskBand(Option<os::context::Click>),
     Key(os::keys::Key),
+    /// What was to be started is, or this went wrong; and the file that was chosen for it.
+    Ran(Option<String>),
+    RunFile(Option<String>),
     Track(Option<os::media::Track>),
     Players(Vec<os::media::Player>),
     Levels(os::audio::Levels),
@@ -114,7 +117,6 @@ pub enum Msg {
     /// The file the user chose as a wallpaper, or nothing if Windows cannot show it.
     WallOwn(Option<String>),
     /// The window for choosing one is closed.
-    WallChosen,
     /// Ours is painted, so its colours can be looked at.
     WallThere,
     /// The colour of what is behind the dynamic island.

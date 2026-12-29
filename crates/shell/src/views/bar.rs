@@ -328,7 +328,7 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
         ui.out.sprites.push(Sprite { key: "arrow".into(), r: q, draw: Drawn::Arrow(glyph), magnify: false });
         let s = ui.spot(q, tr("Tray icons"), 11.0, Act::Toggle(What::Widget(Island::Tray)));
         s.alt = Act::Open(What::Menu(Menu::Bar));
-        s.tip = Some(tr("Tray icons").into());
+        s.tip = st.cfg.bar.labels.then(|| tr("Tray icons").into());
     });
     f.gap(5.0);
 }
@@ -593,7 +593,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows", ["okno", "okna", "okien"])) };
             let s = ui.spot(r.center(38.0, 34.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
-            s.tip = Some(name.clone());
+            s.tip = st.cfg.bar.labels.then(|| name.clone());
             s.drag = Some(t.id.clone());
             s.pic = s.drag.clone();
             let icon = rect(r.cx() - icon / 2.0, r.cy() - icon / 2.0 - 1.0, icon, icon);
@@ -627,14 +627,6 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let alert = tasks[n..].iter().any(|t| st.alert(t));
             ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
             ui.spot(r.center(36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
-        });
-    }
-    if let Some(p) = st.put_away {
-        f.add(SLOT, |ui, r| {
-            ui.p.icon(g::SETTINGS, r, 17.0, c.text);
-            ui.p.fill(rect(r.cx() - 2.0, r.bottom() - 6.0, 4.0, 3.4), 1.7, c.faint);
-            let name = format!("{} – {}", tr("Settings"), super::settings::page(p).1);
-            ui.spot(r.center(36.0, 32.0), &name, 11.0, Act::Open(What::Settings(p))).tip = Some(name.clone());
         });
     }
     f.gap(5.0);

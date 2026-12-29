@@ -68,9 +68,14 @@ choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
 impl Glass {
-    /// Whether nothing shines through. `windows`: Windows blurs what is behind.
-    pub fn solid(self, windows: bool) -> bool {
-        self == Glass::Solid || self == Glass::Live && !windows
+    /// Whether it is made of the wallpaper. `blurs`: Windows blurs what is behind. Where it does not, live glass would be a
+    /// plain colour without any tint, whoever chose it and whenever.
+    pub fn of_wall(self, blurs: bool) -> bool {
+        self == Glass::Wallpaper || self == Glass::Live && !blurs
+    }
+    /// Whether nothing shines through. `wall`: the blurred wallpaper is there.
+    pub fn solid(self, blurs: bool, wall: bool) -> bool {
+        self == Glass::Solid || !blurs && !wall
     }
 }
 impl Size {
@@ -520,6 +525,8 @@ pub struct General {
     pub menus: bool,
     /// Folders open in our own file explorer.
     pub files: bool,
+    /// Win+R opens our own window to run something.
+    pub run: bool,
     /// The Settings app of Windows gets our colours, glass and corners.
     pub settings: bool,
     pub clock: Clock,
@@ -793,6 +800,7 @@ impl Default for General {
             clips_key: true,
             menus: true,
             files: true,
+            run: true,
             settings: true,
             clock: Clock::Auto,
             week_starts_monday: true,
@@ -1022,6 +1030,16 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn glass_never_loses_its_tint_by_itself() {
+        // Windows blurs: live stays live, and nothing waits for the wallpaper.
+        assert!(!Glass::Live.of_wall(true) && !Glass::Live.solid(true, false) && !Glass::Wallpaper.solid(true, false));
+        // It does not: the wallpaper takes over, and only until it is there is it plain.
+        for g in [Glass::Live, Glass::Wallpaper] {
+            assert!(g.of_wall(false) && g.solid(false, false) && !g.solid(false, true));
+        }
+        assert!([(true, true), (false, true), (false, false)].iter().all(|&(b, w)| Glass::Solid.solid(b, w) && !Glass::Solid.of_wall(b)));
+    }
     #[test]
     fn our_explorer_comes_back_once() {
         let mut c = Config::parse("[general]\nfiles = false\npanel = false\nexplorer = true");

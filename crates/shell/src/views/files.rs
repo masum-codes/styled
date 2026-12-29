@@ -38,8 +38,10 @@ pub struct Look {
 /// What the explorer shows.
 #[derive(Clone, Default)]
 pub struct Files {
-    /// It is open to choose a picture or a video. Other files are not there then.
+    /// It is open to choose a file, or several. Those of other kinds are not there then; no kinds are all of them.
     pub choosing: bool,
+    pub many: bool,
+    pub kinds: Vec<String>,
     /// `HOME`, the Recycle Bin, or a path.
     pub at: String,
     pub trail: Vec<(String, String)>,
@@ -83,6 +85,11 @@ pub struct Files {
     pub look: Option<Look>,
 }
 impl Files {
+    /// Whether it can be chosen. What is on a phone has no path another program could open.
+    pub fn fits(&self, path: &str) -> bool {
+        let low = path.to_lowercase();
+        !styled_platform::drives::is_shell(path) && (self.kinds.is_empty() || self.kinds.iter().any(|k| low.ends_with(&format!(".{}", k.to_lowercase()))))
+    }
     pub fn in_bin(&self) -> bool {
         self.at == BIN
     }
@@ -251,7 +258,7 @@ pub fn draw(ui: &mut Ui) {
                 Some(w) => ui.empty(below, g::INFO, tr("This folder does not open"), w),
                 None if !f.query.is_empty() => ui.empty(below, g::SEARCH, tr("Nothing found"), &f.query),
                 None if f.in_bin() => ui.empty(below, g::DELETE, tr("The Recycle Bin is empty"), ""),
-                None if f.choosing => ui.empty(below, g::FOLDER, tr("No pictures or videos here"), ""),
+                None if f.choosing => ui.empty(below, g::FOLDER, tr("There is nothing to choose here"), ""),
                 None => ui.empty(below, g::FOLDER, tr("This folder is empty"), tr("Drop files here or paste them")),
             }
         }
@@ -641,6 +648,7 @@ fn row(ui: &mut Ui, e: &Item, r: Rect, on: bool, ghost: bool, naming: bool) {
 fn take(f: &Files) -> Option<&'static str> {
     match f.picked()[..] {
         [e] if f.choosing && !f.asks() && !f.in_bin() => Some(if e.folder { tr("Open") } else { tr("Choose") }),
+        ref v if f.many && !f.asks() && v.len() > 1 && v.iter().all(|e| !e.folder) => Some(tr("Choose")),
         _ => None,
     }
 }
@@ -681,7 +689,7 @@ fn caption(f: &Files) -> String {
         return tr("Delete {} for good?").replace("{}", &what);
     }
     match f.picked()[..] {
-        [] => tr("Choose a picture, a GIF or a video").into(),
+        [] => tr(if f.many { "Choose files" } else { "Choose a file" }).into(),
         [e] => e.name.clone(),
         ref v => format!("{} ({})", tr("{} selected").replace("{}", &v.len().to_string()), bytes(v.iter().map(|e| e.size).sum())),
     }

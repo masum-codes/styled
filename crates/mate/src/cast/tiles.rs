@@ -117,7 +117,7 @@ pub fn pixel(a: &mut Art, act: Act, c: &Cue) {
         }
         Act::Climb => over(a, c),
         Act::Dance => {
-            let (b, s) = (beat(t), side(t));
+            let (b, s) = (c.k * beat(t), c.k * side(t));
             a.px(0.0, 0.0, |l| {
                 tunes(l, n, 33.0, -20.0);
                 let hands = [(-22.0, if s > 0.0 { 6.0 } else { -6.0 - 5.0 * b }), (17.0, if s > 0.0 { -6.0 - 5.0 * b } else { 6.0 })];
@@ -385,7 +385,7 @@ pub fn sprout(a: &mut Art, act: Act, c: &Cue) {
             }
         }
         Act::Dance => {
-            let (b, s) = (beat(t), side(t));
+            let (b, s) = (c.k * beat(t), c.k * side(t));
             a.px(0.0, 0.0, |l| {
                 tunes(l, n, 30.0, -26.0);
                 plant(l, Sp { roots, curve: si(t * TAU) * 1.1, sway: si(t * TAU) * 6.0, leaf: 0.2 + b, bloom: 0.75 + 0.25 * b, spin: t * 2.0, tilt: s * 0.08 * b, f: f(Mood::Happy, (0.0, 0.0)), ..Default::default() });
@@ -661,7 +661,7 @@ pub fn byte(a: &mut Art, act: Act, c: &Cue) {
             }
         }
         Act::Dance => {
-            let (b, s) = (beat(t), side(t));
+            let (b, s) = (c.k * beat(t), c.k * side(t));
             a.px(0.0, 0.0, |l| {
                 tunes(l, n, 33.0, -26.0);
                 let p = l.p;
@@ -958,7 +958,7 @@ pub fn ember(a: &mut Art, act: Act, c: &Cue) {
             }
         }
         Act::Dance => {
-            let (b, s) = (beat(t), side(t));
+            let (b, s) = (c.k * beat(t), c.k * side(t));
             a.px(0.0, 0.0, |l| {
                 tunes(l, n, 30.0, -26.0);
                 legs(l);

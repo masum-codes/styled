@@ -572,6 +572,35 @@ pub fn listen(post: Post<Levels>, sources: Vec<Source>) {
         }
     });
 }
+/// How much louder than usual a player is, many times a second: only what its own program plays, as for its bars.
+/// 0 is silence and about 0.55 its usual loudness. It takes the place of `listen`, and `stop_listening` ends it.
+pub fn pulses(post: Post<f32>, source: Source) {
+    const STEP: Duration = Duration::from_millis(12);
+    let me = LISTENING.fetch_add(1, Relaxed) + 1;
+    crate::util::thread("pulses", move || {
+        let (mut ears, mut found, mut usual) = (Ears::default(), None::<Instant>, None);
+        while LISTENING.load(Relaxed) == me {
+            if found.is_none_or(|t| t.elapsed() > Duration::from_millis(1500)) {
+                ears = meters(std::slice::from_ref(&source)).ok().and_then(|mut e| e.pop()).unwrap_or_default();
+                found = Some(Instant::now());
+            }
+            let peak = ears.theirs.iter().map(|m| unsafe { m.GetPeakValue() }.unwrap_or(0.0)).fold(0.0, f32::max);
+            post(above(&mut usual, peak, 0.015));
+            std::thread::sleep(STEP);
+        }
+    });
+}
+/// Music is loud nearly all the time, so what counts is how it differs from its usual loudness, which follows it this fast.
+fn above(usual: &mut Option<f32>, peak: f32, pace: f32) -> f32 {
+    if peak < 0.0005 {
+        *usual = None;
+        return 0.0;
+    }
+    let db = 20.0 * peak.log10();
+    let usual = usual.get_or_insert(db);
+    *usual += (db - *usual) * pace;
+    (0.55 + (db - *usual) / 11.0).clamp(0.12, 1.0)
+}
 /// What five bars were a moment ago.
 #[derive(Default)]
 struct Bars {
@@ -591,18 +620,9 @@ impl Bars {
         self.quiet = if self.out.iter().all(|v| *v < 0.01) { self.quiet + 1 } else { 0 };
         (self.quiet < 4).then_some(self.out)
     }
-    /// Music is loud nearly all the time, so what counts is how it differs from its usual loudness.
     /// Each beat starts in the middle and runs outwards.
     fn beat(&mut self, peak: f32, t: f32) -> [f32; BANDS] {
-        let v = if peak < 0.0005 {
-            self.usual = None;
-            0.0
-        } else {
-            let db = 20.0 * peak.log10();
-            let usual = self.usual.get_or_insert(db);
-            *usual += (db - *usual) * 0.04;
-            (0.55 + (db - *usual) / 11.0).clamp(0.12, 1.0)
-        };
+        let v = above(&mut self.usual, peak, 0.04);
         self.past = [v, self.past[0], self.past[1]];
         std::array::from_fn(|i| self.past[i.abs_diff(2)] * (0.72 + 0.28 * (t * (5.0 + 1.9 * i as f32) + 1.3 * i as f32).sin()))
     }

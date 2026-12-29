@@ -29,6 +29,8 @@ pub enum Key {
     Clips,
     /// Win+E.
     Files,
+    /// Win+R.
+    Run,
     /// Alt+Tab pressed; true goes backwards.
     Switch(bool),
     /// Alt released: go to the chosen window.

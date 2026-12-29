@@ -471,8 +471,10 @@ fn cover(ui: &Ui, r: Rect, round: f32) {
     match (&ui.st.cover, &ui.st.track) {
         (Some(k), _) => {
             ui.p.image(&k.1, r, round, 1.0);
-            // A dark cover would melt into dark glass.
-            ui.p.stroke(r, round, 1.0, ui.c.text.alpha(0.13));
+            // A dark cover would melt into dark glass. Browsers give their logo where there is none, and a frame would float around that.
+            if k.1.fills() {
+                ui.p.stroke(r, round, 1.0, ui.c.text.alpha(0.13));
+            }
         }
         (None, Some(t)) => ui.picture(&IconRef::App(t.app.clone()), r),
         _ => {}

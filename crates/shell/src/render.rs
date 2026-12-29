@@ -180,6 +180,9 @@ pub fn run(args: &[String]) -> Result<()> {
             };
             return layers(&gfx, staged, icons, &dir, &names, scale);
         }
+        if let Some(p) = val("cover").and_then(|p| os::image::load(p, 640).ok()) {
+            st.cover = Some((Arc::new(p.clone()), Bitmap::new(p.w, p.h, p.bgra), None));
+        }
         let Some(list) = pick(&mut st, name) else {
             eprintln!("unknown view: {name}");
             std::process::exit(2);
@@ -286,6 +289,16 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 _ => What::Clips,
             }
+        }
+        "run" | "run-list" | "run-failed" => {
+            st.run.list = ["notepad", "cmd", "shell:startup", r"C:\Program Files", "msconfig", "regedit", "calc"].map(String::from).to_vec();
+            (st.run.open, st.run.at) = (name == "run-list", (name == "run-list").then_some(1));
+            st.drafts.insert(Field::Run, TextBox::new(if name == "run-failed" { "notpad" } else { "notepad" }));
+            st.field = Some(Field::Run);
+            if name == "run-failed" {
+                st.run.failed = tr("Windows cannot find “{}”. Is it written correctly?").replace("{}", "notpad");
+            }
+            What::Run
         }
         "about" => {
             st.update = new_version(true);

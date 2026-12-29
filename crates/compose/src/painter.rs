@@ -173,6 +173,17 @@ impl Bitmap {
         assert_eq!(bgra.len(), (w * h * 4) as usize);
         Rc::new(Bitmap { w, h, bgra, gpu: RefCell::new(None), small: RefCell::new(vec![]) })
     }
+    /// Whether it goes up to its edges. A logo with nothing around it does not. Corners may be round.
+    pub fn fills(&self) -> bool {
+        let (w, h) = (self.w as usize, self.h as usize);
+        if w == 0 || h == 0 {
+            return false;
+        }
+        let clear = |x: usize, y: usize| self.bgra[(y * w + x) * 4 + 3] < 200;
+        let part = |n: usize| (0..16).map(move |i| n * 3 / 10 + n * 4 * i / 160);
+        let gaps = part(w).map(|x| clear(x, 0) as usize + clear(x, h - 1) as usize).sum::<usize>() + part(h).map(|y| clear(0, y) as usize + clear(w - 1, y) as usize).sum::<usize>();
+        gaps <= 6
+    }
     /// The image `w` pixels wide, every pixel the average of what it stands for. A brush that shrinks by itself
     /// skips pixels, and edges come out jagged.
     fn shrunk(&self, w: u32) -> Rc<Bitmap> {
@@ -564,6 +575,16 @@ impl Drop for Painter<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_logo_does_not_fill_its_square() {
+        let of = |seen: &dyn Fn(f32, f32) -> bool| {
+            let px = (0..64 * 64).flat_map(|i| if seen((i % 64) as f32 / 63.0 - 0.5, (i / 64) as f32 / 63.0 - 0.5) { [9, 9, 9, 255] } else { [0; 4] }).collect();
+            Bitmap::new(64, 64, px).fills()
+        };
+        // A cover, one with round corners, a disc, and a logo that is as high as the picture.
+        assert_eq!([of(&|_, _| true), of(&|x, y| x.abs() + y.abs() < 0.85)], [true, true]);
+        assert_eq!([of(&|x, y| x.hypot(y) < 0.46), of(&|x, _| x.abs() < 0.4)], [false, false]);
+    }
     #[test]
     fn a_small_copy_is_an_average() {
         // Stripes one pixel wide become an even grey, and the left half stays brighter in blue.

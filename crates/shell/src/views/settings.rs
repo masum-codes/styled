@@ -18,6 +18,10 @@ use std::rc::Rc;
 
 pub const W: f32 = 880.0;
 pub const H: f32 = 620.0;
+/// The window is held by this part of it.
+pub const HEAD: f32 = 58.0;
+/// Wider than this one would have to look for the switch that belongs to a text.
+const WIDEST: f32 = 900.0;
 const NAV: f32 = 216.0;
 const ROW_PAD: f32 = 16.0;
 const ROW_RADIUS: f32 = 14.0;
@@ -78,9 +82,13 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
-    ui.icon_button(head.cut_right(36.0).center(32.0, 32.0), g::MINIMIZE, tr("Minimise"), Act::PutAway(p));
+    ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), if ui.st.maxed { '\u{E923}' } else { g::MAXIMIZE }, tr("Maximise"), Act::Enlarge);
+    ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::MINIMIZE, tr("Minimise"), Act::Shrink);
     ui.text(if words.is_empty() { page(p).1 } else { tr("Results") }, head, 20.0, 600, c.text);
     a.cut_top(8.0);
+    if a.w > WIDEST {
+        a = a.center(WIDEST, a.h);
+    }
     // Measure the page by laying it out without painting.
     let h = {
         let mut l = List::new(ui, rect(0.0, 0.0, a.w, 1e5), true);
@@ -341,7 +349,8 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides everything while a game is full screen, until the Windows key"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
             l.section(tr("In the style of Styled"));
-            l.toggle(tr("File explorer"), tr("Opens wherever a folder is opened. When off, you get the one of Windows"), cfg.general.files, |c| c.general.files ^= true);
+            l.toggle(tr("File explorer"), tr("Opens wherever a folder is opened, and where apps let you choose a file. When off, you get the one of Windows"), cfg.general.files, |c| c.general.files ^= true);
+            l.toggle(tr("Run window"), tr("Win + R, and wherever Windows would show its own. When off, you get the one of Windows"), cfg.general.run, |c| c.general.run ^= true);
             l.toggle(tr("Windows Settings"), tr("Glass, round cards and a slim side menu in the Settings app of Windows. Styled loads its style into that app only"), cfg.general.settings, |c| c.general.settings ^= true);
             l.toggle(tr("Right-click menu"), tr("On the desktop and in File Explorer: everything at once, as in Windows 10, in the style of Styled"), cfg.general.menus, |c| c.general.menus ^= true);
         }
@@ -379,7 +388,11 @@ fn rows(l: &mut List, p: Page) {
                 tr("Live blurs what is behind; wallpaper costs less"),
                 picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
             );
-            if cfg.look.finish.clear() {
+            if cfg.look.glass == Glass::Live && !st.look.transparency {
+                l.note(tr("Transparency is off in Windows, or the battery is being saved, so the wallpaper shines through instead of what is behind."));
+            }
+            // On a plain colour it would do nothing.
+            if cfg.look.finish.clear() && cfg.look.glass != Glass::Solid {
                 if let Some(q) = l.row(tr("Tint"), tr("How strongly the glass is coloured"), 230.0) {
                     let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
                     l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
@@ -1460,4 +1473,35 @@ fn any_colour(l: &mut List, of: Dye, what: &str) {
 fn short_url(u: &str) -> String {
     let host = u.split("//").nth(1).unwrap_or(u).split('/').next().unwrap_or(u);
     format!("{host}/…")
+}
+
+#[cfg(test)]
+mod tests {
+    /// Every setting that can be switched here has to be asked for somewhere else, or it is shown and does nothing.
+    #[test]
+    fn no_setting_is_only_for_show() {
+        fn read(dir: &std::path::Path, out: &mut String) {
+            for f in std::fs::read_dir(dir).unwrap().flatten().map(|f| f.path()) {
+                if f.is_dir() {
+                    read(&f, out);
+                } else if f.extension().is_some_and(|e| e == "rs") && !["settings.rs", "render.rs", "looks.rs", "share.rs"].iter().any(|n| f.ends_with(n)) {
+                    let t = std::fs::read_to_string(&f).unwrap().replace("\r\n", "\n");
+                    out.push_str(t.split("\nmod tests {").next().unwrap());
+                }
+            }
+        }
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut rest = String::new();
+        read(&src, &mut rest);
+        read(&src.join("../../core/src"), &mut rest);
+        let here = std::fs::read_to_string(src.join("views/settings.rs")).unwrap();
+        let word = |t: &str| t.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect::<String>();
+        let mut names: Vec<String> = here.split("|c| c.").skip(1).filter_map(|t| Some(word(&t[t.find('.')? + 1..]))).collect();
+        names.extend(here.split("picks!(").skip(1).filter_map(|t| t.split(';').next()?.rsplit('.').next().map(word)));
+        names.retain(|n| !n.is_empty());
+        assert!(names.len() > 80, "{}", names.len());
+        let asked = |n: &str| rest.match_indices(&format!(".{n}")).any(|(i, m)| !rest[i + m.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_'));
+        let idle: Vec<_> = names.iter().filter(|n| !asked(n)).collect();
+        assert!(idle.is_empty(), "shown, but nothing asks for them: {idle:?}");
+    }
 }

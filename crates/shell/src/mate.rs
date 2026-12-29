@@ -5,7 +5,8 @@ use std::os::windows::process::CommandExt;
 use std::io::{BufRead, Write};
 use std::process::{Command, Stdio};
 use std::path::PathBuf;
-use std::sync::{mpsc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::Instant;
 use styled_core::cursors::{file, Role};
 use styled_core::config::Finish;
 use styled_core::feeds::Sky;
@@ -14,7 +15,7 @@ use styled_mate::cast::{Act, Cue, Who};
 use styled_mate::life::{Mate, WORDS};
 use styled_mate::wish;
 use styled_core::i18n::tr;
-use styled_platform::hear::Ear;
+use styled_platform::audio::{self, Of, Source};
 use styled_platform::util;
 use windows::Win32::System::Threading::DETACHED_PROCESS;
 
@@ -127,6 +128,7 @@ impl App {
             let sky = [Sky::Clear, Sky::Partly, Sky::Cloudy, Sky::Fog, Sky::Rain, Sky::Snow, Sky::Storm].iter().position(|s| *s == w.sky).unwrap_or(2);
             format!("{}\t{sky}\t{}\t{}", crate::views::bar::degrees(st, w.temp), !w.day as u8, crate::views::widgets::sky_name(w.sky))
         });
+        let music = st.music().map_or("0".into(), |s| played(&s));
         let call = st.call.as_ref().filter(|_| m.tells).map_or(String::new(), |n| {
             let who = if n.title.is_empty() { &n.app } else { &n.title };
             let who = who.replace(['\t', '\n', '\r'], " ");
@@ -136,7 +138,7 @@ impl App {
                 None => format!("ring\t{who}\t{}", st.mate_keys().is_some() as u8),
             }
         });
-        for (what, now) in [("who", m.who.clone()), ("look", st.mate_look()), ("words", words), ("weather", weather)] {
+        for (what, now) in [("who", m.who.clone()), ("look", st.mate_look()), ("words", words), ("weather", weather), (MUSIC, music)] {
             if self.mate_said.get(what) != Some(&now) {
                 self.mate_hears(&[&[what], &now.split('\t').collect::<Vec<_>>()[..]].concat());
                 self.mate_said.insert(what, now);
@@ -197,6 +199,11 @@ impl App {
 }
 
 impl crate::state::State {
+    /// The player that the island and the widget show, while it plays, and how to know its sound.
+    fn music(&self) -> Option<Source> {
+        let key = self.track.as_ref().filter(|t| t.playing)?.key;
+        self.sources().into_iter().find(|s| s.of == Of::Player(key))
+    }
     /// The window that rings, and what its two buttons are called.
     fn mate_keys(&self) -> Option<(isize, String, String)> {
         let c = self.call.as_ref()?.call.as_ref()?;
@@ -249,6 +256,73 @@ pub fn small(rest: &str) -> Option<styled_platform::image::Pixels> {
     Some(styled_platform::image::Pixels { w: SIDE, h: SIDE, bgra })
 }
 
+/// Which player plays, as Styled tells it.
+const MUSIC: &str = "music";
+fn played(s: &Source) -> String {
+    let pids: Vec<_> = s.who.pids.iter().map(u32::to_string).collect();
+    // No path has a bar in it.
+    format!("1\t{}\t{}\t{}", s.who.id, s.who.exes.join("|"), pids.join("|"))
+}
+fn player(l: &str) -> Option<Source> {
+    let mut p = l.strip_prefix("1\t")?.split('\t');
+    let mut next = || p.next().unwrap_or_default();
+    let id = next().to_string();
+    let exes = next().split('|').filter(|e| !e.is_empty()).map(str::to_string).collect();
+    let pids = next().split('|').filter_map(|p| p.parse().ok()).collect();
+    Some(Source { of: Of::Player(0), who: audio::Who { id, exes, pids } })
+}
+
+/// Finds the beats in how loud a player is, and nothing else of the computer.
+struct Pulse {
+    /// Its loudness of the last moment, and how far it usually is from that.
+    slow: f32,
+    swing: f32,
+    /// It is still in the last beat.
+    high: bool,
+    hit: Option<Instant>,
+}
+impl Pulse {
+    const NEW: Pulse = Pulse { slow: 0.0, swing: 0.0, high: false, hit: None };
+    /// The shortest time between two beats, and how long one is felt, in seconds.
+    const APART: f32 = 0.24;
+    const FELT: f32 = 0.2;
+    fn hear(&mut self, v: f32, now: Instant) {
+        if v <= 0.0 {
+            *self = Pulse { hit: self.hit, ..Pulse::NEW };
+            return;
+        }
+        if self.slow == 0.0 {
+            self.slow = v;
+        }
+        let over = v - self.slow;
+        let much = (self.swing * 0.6).max(0.035);
+        if !self.high && over > much && self.hit.is_none_or(|t| (now - t).as_secs_f32() > Self::APART) {
+            (self.high, self.hit) = (true, Some(now));
+        } else if over < much * 0.4 {
+            self.high = false;
+        }
+        self.slow += over * 0.05;
+        self.swing += (over.abs() - self.swing) * 0.02;
+    }
+    fn felt(&self, now: Instant) -> Heard {
+        let hit = self.hit.map_or(0.0, |t| (1.0 - (now - t).as_secs_f32() / Self::FELT).max(0.0));
+        Heard { plays: false, hit, force: if self.slow > 0.0 { (0.25 + self.swing * 5.0).min(1.0) } else { 0.0 } }
+    }
+}
+/// Whether the player plays, and its beat.
+static HEARS: Mutex<(bool, Pulse)> = Mutex::new((false, Pulse::NEW));
+fn hears<R>(f: impl FnOnce(&mut (bool, Pulse)) -> R) -> R {
+    f(&mut HEARS.lock().unwrap_or_else(|e| e.into_inner()))
+}
+/// Another player, or none any more.
+fn listens(to: Option<Source>) {
+    hears(|h| *h = (to.is_some(), Pulse::NEW));
+    match to {
+        Some(s) => audio::pulses(Arc::new(|v| hears(|h| h.1.hear(v, Instant::now()))), s),
+        None => audio::stop_listening(),
+    }
+}
+
 pub fn run(pid: u32, size: f32, who: &str, look: &str) {
     let (tx, lines) = mpsc::channel();
     util::thread("lines", move || {
@@ -256,7 +330,9 @@ pub fn run(pid: u32, size: f32, who: &str, look: &str) {
             // One that is not text is no reason to stop listening.
             match l {
                 Ok(l) => {
-                    if tx.send(l).is_err() {
+                    if let Some(p) = l.strip_prefix(MUSIC).and_then(|l| l.strip_prefix('\t')) {
+                        listens(player(p));
+                    } else if tx.send(l).is_err() {
                         return;
                     }
                 }
@@ -265,12 +341,63 @@ pub fn run(pid: u32, size: f32, who: &str, look: &str) {
             }
         }
     });
-    let ear = Ear::new();
-    ear.want(true);
-    let hears = || {
-        let s = ear.now();
-        // Something with a beat, not a mere tone or a hum.
-        Heard { loud: s.ages[0] < 1.6 && s.bands.iter().any(|b| *b > 0.3), hit: s.hit }
-    };
+    let hears = || hears(|h| Heard { plays: h.0, ..h.1.felt(Instant::now()) });
     let _ = styled_mate::run(pid, size, styled_core::config::Mate::SIZE, (Who::named(who), look), &util::data_dir().join("mate.txt"), hand(), &hears, &lines);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+    #[test]
+    fn the_player_arrives_as_it_was_sent() {
+        let who = audio::Who { id: "Some.App_1!App".into(), exes: vec![r"C:\a b\x.exe".into(), r"C:\y.exe".into()], pids: vec![7, 12] };
+        let s = Source { of: Of::Player(0), who };
+        assert_eq!(player(&played(&s)), Some(s));
+        let bare = Source { of: Of::Player(0), who: audio::Who { id: "Spotify.exe".into(), ..Default::default() } };
+        assert_eq!(player(&played(&bare)), Some(bare));
+        assert_eq!(player("0"), None);
+    }
+    /// Beats found in so many seconds of a loudness.
+    fn beats(secs: f32, of: impl Fn(f32) -> f32) -> usize {
+        let (start, mut p, mut n, mut was) = (Instant::now(), Pulse::NEW, 0, None);
+        for i in 0..(secs / 0.012) as usize {
+            let t = i as f32 * 0.012;
+            p.hear(of(t), start + Duration::from_secs_f32(t));
+            if p.hit != was {
+                (n, was) = (n + 1, p.hit);
+            }
+        }
+        n
+    }
+    /// `NAME=x.exe PLAYER=pid cargo test -p styled-shell it_hears_one -- --ignored --nocapture`, while that program and others play.
+    #[test]
+    #[ignore = "needs a program that plays"]
+    fn it_hears_one_program_only() {
+        let pids = vec![std::env::var("PLAYER").unwrap().parse().unwrap()];
+        let id = std::env::var("NAME").unwrap();
+        listens(Some(Source { of: Of::Player(0), who: audio::Who { id, pids, ..Default::default() } }));
+        let (start, mut n, mut was, mut force) = (Instant::now(), 0, None, 0.0f32);
+        while start.elapsed().as_secs_f32() < 8.0 {
+            let (hit, f) = hears(|h| (h.1.hit, h.1.felt(Instant::now()).force));
+            if hit != was {
+                (n, was) = (n + 1, hit);
+            }
+            force = force.max(f);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        listens(None);
+        println!("BEATS {n} force {force:.2}");
+    }
+    #[test]
+    fn it_finds_the_beats_of_the_player() {
+        // Two a second, over something that is always there.
+        let n = beats(10.0, |t| 0.5 + 0.3 * (-(t % 0.5) * 12.0).exp());
+        assert!((18..=21).contains(&n), "{n}");
+        // Fast ones, each of which is nearly gone when the next one comes.
+        let n = beats(9.0, |t| 0.3 + 0.7 * (-(t % 0.3) * 14.0).exp());
+        assert!((28..=31).contains(&n), "{n}");
+        // Nothing, and one long tone.
+        assert_eq!((beats(5.0, |_| 0.0), beats(5.0, |_| 0.55)), (0, 0));
+    }
 }

@@ -205,6 +205,10 @@ pub fn pid(h: HWND) -> u32 {
     unsafe { GetWindowThreadProcessId(h, Some(&mut p)) };
     p
 }
+/// The screen it is on, or is nearest to.
+pub fn monitor_of(h: isize) -> isize {
+    unsafe { MonitorFromWindow(hwnd(h), MONITOR_DEFAULTTONEAREST).0 as isize }
+}
 pub fn exists(h: isize) -> bool {
     unsafe { IsWindow(Some(hwnd(h))).as_bool() }
 }
@@ -451,9 +455,9 @@ pub fn is_shell(pid: u32) -> bool {
     unsafe { GetWindowThreadProcessId(GetShellWindow(), Some(&mut p)) };
     pid == 0 || pid == p
 }
-/// End a program, but never the desktop.
+/// End a program, but never the desktop, nor the bar this comes from: the settings are one of its windows.
 pub fn end_task(pid: u32) -> bool {
-    !is_shell(pid) && end(pid)
+    !is_shell(pid) && pid != std::process::id() && end(pid)
 }
 pub fn end(pid: u32) -> bool {
     unsafe {
@@ -593,6 +597,10 @@ pub enum Change {
     Start,
     /// The window in front moved or changed size; only with `FOLLOW`.
     Moved,
+    /// A program lets the user choose a file, in this window of Windows.
+    Ask(isize),
+    /// Windows shows the window to run something.
+    Run(isize),
     /// A taskbar window of Explorer was shown.
     Taskbar,
     /// Another program has opened a window of Windows' explorer, which nobody sees yet.
@@ -680,6 +688,16 @@ pub fn watch(post: Post<Change>) {
                         return;
                     }
                     "CabinetWClass" => return caught::let_go(h.0 as isize),
+                    // A program lets the user choose a file.
+                    "#32770" if caught::CATCH.load(Relaxed) && crate::asked::is(h.0 as isize) && caught::take_hold(h.0 as isize) => {
+                        POST.with_borrow(|p| p.iter().for_each(|p| p(Change::Ask(h.0 as isize))));
+                        return;
+                    }
+                    "#32770" if caught::RUN.load(Relaxed) && crate::run::is(h.0 as isize) && caught::take_hold(h.0 as isize) => {
+                        POST.with_borrow(|p| p.iter().for_each(|p| p(Change::Run(h.0 as isize))));
+                        return;
+                    }
+                    "#32770" => return caught::let_go(h.0 as isize),
                     _ => return,
                 }
                 // Explorer may show it as often as we hide it. Whoever hears of it looks again a little later.
@@ -705,8 +723,28 @@ pub fn watch(post: Post<Change>) {
     }
     /// It comes to the front before it is shown.
     fn early(h: HWND) {
-        if caught::CATCH.load(Relaxed) && class(h) == "CabinetWClass" {
-            caught::early(h.0 as isize);
+        fn ours(h: isize) -> bool {
+            caught::CATCH.load(Relaxed) && (class(hwnd(h)) == "CabinetWClass" || crate::asked::is(h)) || caught::RUN.load(Relaxed) && crate::run::is(h)
+        }
+        /// So long such a window takes at most from its beginning until it is shown, on a slow computer.
+        const FILLS: Duration = Duration::from_secs(4);
+        let id = h.0 as isize;
+        if ours(id) {
+            return caught::early(id);
+        }
+        // One of these is still empty then, and what it is for shows only in what is put into it. That comes long before
+        // it is seen. A question of a program has all of it at once, and is seen at once.
+        let hidden = move || unsafe { IsWindow(Some(hwnd(id))).as_bool() && !IsWindowVisible(hwnd(id)).as_bool() };
+        if (caught::CATCH.load(Relaxed) || caught::RUN.load(Relaxed)) && class(h) == "#32770" && hidden() {
+            crate::util::thread("fills", move || {
+                let since = Instant::now();
+                while hidden() && since.elapsed() < FILLS {
+                    if ours(id) {
+                        return caught::early(id);
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            });
         }
     }
     /// What the desktop's process makes. Everywhere it would be far too much; and it is another process once Explorer has started again.

@@ -25,8 +25,8 @@ fn main() {
             match what.as_str() {
                 "sit" => (m.sits, line) = (1.0, Some(base - p.build(tall).seat)),
                 "walk" => m.step = Step { walks: 1.0, pace: u * 2.0, ..Default::default() },
-                "dance" => m.heard = Heard { loud: true, hit: (1.0 - u * 2.0 % 1.0).powi(2) },
-                "music" => m.heard = Heard { loud: u < 5.0, hit: (1.0 - u * 2.0 % 1.0).powi(2) },
+                "dance" => m.heard = Heard { plays: true, hit: (1.0 - u * 2.0 % 1.0).powi(2), force: 1.0 },
+                "music" => m.heard = Heard { plays: u < 5.0, hit: (1.0 - u * 2.0 % 1.0).powi(2), force: 1.0 },
                 "drag" => (m.drags, m.moved) = (u < 5.0, ((u * 4.0).cos() * 60.0, 0.0)),
                 "click" => m.clicks = (f == 5) as u32,
                 "sleep" => (m.idle, m.clicks) = (500.0, (f == 40) as u32),

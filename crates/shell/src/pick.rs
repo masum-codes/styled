@@ -14,24 +14,27 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Blocks, so call it on its own thread, as the next one.
 pub fn file() -> Option<String> {
-    choose(tr("Picture"), w!("*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp"))
+    choose(tr("Picture"), "*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp")
 }
 pub fn sound() -> Option<String> {
-    choose(tr("Sound"), w!("*.wav;*.mp3;*.m4a;*.aac;*.flac;*.wma"))
+    choose(tr("Sound"), "*.wav;*.mp3;*.m4a;*.aac;*.flac;*.wma")
 }
 /// A wallpaper: a picture, a GIF or a video.
 pub fn wall() -> Option<String> {
     use styled_platform::film::{FILMS, PICTURES};
     let all: Vec<_> = PICTURES.iter().chain(&["gif"]).chain(&FILMS).map(|e| format!("*.{e}")).collect();
-    choose(tr("Pictures and videos"), &HSTRING::from(all.join(";")))
+    choose(tr("Pictures and videos"), &all.join(";"))
 }
-fn choose(name: &str, kinds: impl Param<PCWSTR>) -> Option<String> {
+fn choose(name: &str, all: &str) -> Option<String> {
+    if crate::explorer::ours() {
+        return crate::explorer::choose_one(&all.replace("*.", ""));
+    }
     unsafe {
         CoUninitialize();
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL).ok()?;
-        let (name, kinds) = (HSTRING::from(name), kinds.param());
-        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: kinds.abi() }]).ok()?;
+        let (name, kinds) = (HSTRING::from(name), HSTRING::from(all));
+        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(kinds.as_ptr()) }]).ok()?;
         d.Show(None).ok()?;
         d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(styled_platform::util::take)
     }

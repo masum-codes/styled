@@ -13,6 +13,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Whether they are to be caught.
 pub static CATCH: AtomicBool = AtomicBool::new(false);
+/// The same for the window to run something.
+pub static RUN: AtomicBool = AtomicBool::new(false);
 /// Those that show something only Windows can show. They stay.
 static LEFT: Mutex<Vec<isize>> = Mutex::new(vec![]);
 /// Those that were left to Windows, and since when.
@@ -144,6 +146,15 @@ pub fn close(h: isize) {
             seen(h, true);
         }
     }
+}
+
+/// What was asked in it is answered, or it has to ask by itself after all.
+pub fn asked(h: isize) {
+    if unsafe { IsWindow(Some(hwnd(h))) }.as_bool() && visible(h) {
+        return leave(h);
+    }
+    with(&HELD, |v| v.retain(|x| *x != h));
+    with(&LEFT, |v| v.retain(|x| *x != h));
 }
 
 fn browser(h: isize) -> Result<IShellBrowser> {

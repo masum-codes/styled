@@ -51,7 +51,7 @@ pub enum Grab {
 
 /// Panels that can be moved by any part that does nothing else.
 fn moves(w: &What) -> bool {
-    matches!(w, What::Clips | What::Settings(_) | What::Spot)
+    matches!(w, What::Clips | What::Spot | What::Run)
 }
 
 /// Pointer travel that turns a click into a drag.
@@ -80,6 +80,9 @@ impl App {
             || self.board.as_ref().is_some_and(|b| b.carries())
     }
     pub fn index(&self, win: isize) -> Option<usize> {
+        if self.screens.frame.as_ref().is_some_and(|f| f.input == win) {
+            return Some(crate::frame::N);
+        }
         self.screens.iter().position(|s| s.input == win)
     }
 
@@ -248,9 +251,6 @@ impl App {
                 }
                 self.grab = Grab::Panel(slot, dx, dy, true);
                 p.from = crate::layout::held(s.ctx, rect(x - dx, y - dy, r.w, r.h));
-                if matches!(p.what, What::Settings(_)) {
-                    self.settings_at = Some((s.m.id, p.from));
-                }
                 s.move_pop(&self.st, self.motion, slot, p.from);
             }
         }
@@ -460,15 +460,6 @@ impl App {
             return;
         }
         let Some((slot, place)) = hit else { return };
-        // Of two open panels the one that is clicked is used.
-        let settings = matches!(self.panel(), Some(What::Settings(_)));
-        if self.shown.under.is_some() && (slot == Slot::Sheet && !settings || slot == Slot::Pop && settings) {
-            if self.soft {
-                self.close(false);
-            } else {
-                self.change_panels();
-            }
-        }
         if self.st.moving && button == Button::Left && matches!(slot, Slot::Bar(_) | Slot::Isle) {
             let bar = slot != Slot::Isle;
             let Some(r) = (if bar { self.screens[n].row() } else { self.screens[n].isle_rect() }) else { return };
@@ -490,7 +481,7 @@ impl App {
             } else {
                 self.set_field(self.home_field());
                 // It is moved by any part that does nothing else.
-                if let (Slot::Pop | Slot::Sheet, Button::Left, true, Some(r)) = (slot, button, self.panel().is_some_and(moves), self.screens[n].surface(slot).map(|s| s.rect)) {
+                if let (Slot::Pop | Slot::Sheet, Button::Left, true, Some(r)) = (slot, button, n != crate::frame::N && self.panel().is_some_and(moves), self.screens[n].surface(slot).map(|s| s.rect)) {
                     win::capture(Some(h));
                     self.grab = Grab::Panel(slot, x - r.x, y - r.y, false);
                 }
@@ -628,7 +619,7 @@ impl App {
             _ => {}
         }
         // What was pressed may have taken the bar off this screen.
-        if let Some(n) = self.screens.iter().position(|s| s.m.id == monitor) {
+        if let Some(n) = self.screens.nth(monitor) {
             self.point(n, Some((x, y)));
         }
     }
@@ -914,10 +905,14 @@ impl App {
 
     /// The field that has the caret when nothing else does.
     fn home_field(&self) -> Option<Field> {
+        if self.keyed {
+            return None;
+        }
         match self.panel()? {
             What::Start | What::Spot => Some(Field::Search),
             What::Clips if self.needs_key() => Some(Field::Giphy),
             What::Clips => Some(Field::Clips),
+            What::Run => Some(Field::Run),
             _ => None,
         }
     }
@@ -981,7 +976,7 @@ impl App {
             return;
         }
         if self.st.field.is_none() {
-            let search = matches!(self.panel(), Some(What::Settings(_))).then_some(Field::Setting);
+            let search = self.keyed.then_some(Field::Setting);
             self.set_field(self.home_field().or(search));
         }
         let Some(f) = self.st.field else { return };
@@ -1001,6 +996,7 @@ impl App {
             Field::Town => self.later(Tick::Towns, 350),
             Field::Filter => self.filter_switcher(),
             Field::Clips => self.first_clip(),
+            Field::Run => self.run_edited(),
             _ => {}
         }
     }
@@ -1010,14 +1006,14 @@ impl App {
     fn key_down(&mut self, k: u16) {
         let k = VIRTUAL_KEY(k);
         let (ctrl, shift) = (win::held(VK_CONTROL), win::held(VK_SHIFT));
-        if self.shown.panel.is_none() && self.shown.menu.is_none() {
+        if self.used().is_none() && self.shown.menu.is_none() {
             return;
         }
         let menu = self.shown.menu.is_some();
-        if self.desk_key(k) {
+        if self.desk_key(k) || self.run_key(k, ctrl, shift) {
             return;
         }
-        let searching = self.panel().is_some_and(What::searches) && !self.st.draft(Field::Search).trim().is_empty();
+        let searching = !self.keyed && self.panel().is_some_and(What::searches) && !self.st.draft(Field::Search).trim().is_empty();
         match k {
             VK_ESCAPE if menu => return self.close_menu(),
             VK_ESCAPE => {
@@ -1032,6 +1028,8 @@ impl App {
                         self.forget_password();
                         self.dirty |= topic::VIEW;
                     }
+                    // A window stays.
+                    _ if self.keyed => {}
                     _ => self.close(true),
                 }
                 return;
@@ -1085,14 +1083,14 @@ impl App {
     }
     /// An action started from the keyboard happens on the open panel.
     pub fn keyboard(&self) -> At {
-        let monitor = self.shown.panel.as_ref().map_or(self.st.monitor, |p| p.monitor);
+        let monitor = self.used().map_or(self.st.monitor, |p| p.monitor);
         let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(Island::Pill).or_else(|| s.row())).unwrap_or_default();
         At { monitor, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
     }
     /// The surface that has the keyboard.
     pub fn front(&self) -> Option<(usize, Slot)> {
-        let p = self.shown.menu.as_ref().or(self.shown.panel.as_ref())?;
-        let n = self.screens.iter().position(|s| s.m.id == p.monitor)?;
+        let p = self.shown.menu.as_ref().or(self.used())?;
+        let n = self.screens.nth(p.monitor)?;
         let last = if crate::overlay::in_the_middle(&p.what) { [Slot::Sheet, Slot::Pop] } else { [Slot::Pop, Slot::Sheet] };
         let sub = self.focus.filter(|f| f.1 == Slot::Sub).map(|f| f.1);
         let slot = sub.into_iter().chain([Slot::Menu, last[0], last[1]]).find(|s| self.screens[n].surface(*s).is_some());
@@ -1195,7 +1193,7 @@ impl App {
     /// After repainting: places have new numbers or are gone, and pages may be new.
     pub fn check_focus(&mut self) {
         // A list changed under its chrome: a place kept by number would be another control.
-        let swapped: Vec<(isize, Slot)> = self.screens.iter_mut().flat_map(|s| s.swapped().into_iter().map(move |slot| (s.input, slot))).collect();
+        let swapped: Vec<(isize, Slot)> = self.screens.with_frame_mut().flat_map(|s| s.swapped().into_iter().map(move |slot| (s.input, slot))).collect();
         if let Some((w, slot, p)) = self.focus.filter(|f| swapped.contains(&(f.0, f.1))) {
             // The tab that was pressed is still there, and the keyboard goes on from it.
             let name = self.index(w).and_then(|n| self.screens[n].spot(slot, p)).map(|s| s.0.label.as_str());
@@ -1254,7 +1252,6 @@ impl App {
             return keys::locked(caps, move |on| link.send(crate::jobs::Msg::Lock(caps, on)));
         }
         let toggle = |a: &mut App, w: What| {
-            a.find_panel(&w);
             if a.panel() == Some(&w) && !a.soft {
                 a.close(true)
             } else {
@@ -1262,7 +1259,7 @@ impl App {
             }
         };
         if matches!(k, Key::Win | Key::Search | Key::Quick | Key::Tray) {
-            if k == Key::Win && self.called.is_some() && self.start_seen && matches!(self.panel(), None | Some(What::Settings(_))) && self.shown.under.is_none() {
+            if k == Key::Win && self.called.is_some() && self.start_seen && self.shown.panel.is_none() {
                 return self.send_bar_off();
             }
             let first = k == Key::Win && self.called.is_none();
@@ -1274,7 +1271,7 @@ impl App {
         }
         match k {
             Key::Win => {
-                if self.shown.panel.is_some() && !self.soft && !matches!(self.panel(), Some(What::Start | What::Settings(_))) {
+                if self.shown.panel.is_some() && !self.soft && !matches!(self.panel(), Some(What::Start)) {
                     self.close(true)
                 } else {
                     toggle(self, What::Start)
@@ -1287,6 +1284,7 @@ impl App {
             Key::Spot => toggle(self, What::Spot),
             Key::Clips => toggle(self, What::Clips),
             Key::Files => self.do_launch_files(),
+            Key::Run => toggle(self, What::Run),
             Key::Quick => toggle(self, What::Quick(Quick::Main)),
             Key::Tray => {
                 self.open(What::Widget(Island::Tray), Some(self.here()), None);

@@ -3,6 +3,8 @@
 use styled_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::Mutex;
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -55,6 +57,8 @@ pub enum Ev {
     /// Files or text dragged over a window; `None` when it leaves.
     Drag(isize, Option<(i32, i32)>),
     Drop(isize, Vec<String>, Option<String>),
+    /// The window with the settings: closed (`true`), or of another size or in another place.
+    Frame(bool),
     /// A screen reader or another tool wants something from the place with this number.
     Ask(isize, usize, crate::uia::Ask),
 }
@@ -67,11 +71,31 @@ pub enum Call {
 
 thread_local! {
     static QUEUE: RefCell<VecDeque<Ev>> = const { RefCell::new(VecDeque::new()) };
-    static TEXT_CURSOR: Cell<bool> = const { Cell::new(false) };
     static HIGH: Cell<u16> = const { Cell::new(0) };
     static CALLED: Cell<bool> = const { Cell::new(false) };
     static WATCHED: Cell<isize> = const { Cell::new(0) };
     static IDS: Cell<[u32; 4]> = const { Cell::new([0; 4]) };
+}
+
+/// For every window, whatever thread it has.
+static TEXT_CURSOR: AtomicBool = AtomicBool::new(false);
+/// The thread of the program, and what other threads wrote down for it.
+static MAIN: AtomicU32 = AtomicU32::new(0);
+static FAR: Mutex<VecDeque<Ev>> = Mutex::new(VecDeque::new());
+fn far<R>(f: impl FnOnce(&mut VecDeque<Ev>) -> R) -> R {
+    f(&mut FAR.lock().unwrap_or_else(|e| e.into_inner()))
+}
+/// Only the last of these counts.
+fn add(q: &mut VecDeque<Ev>, e: Ev) {
+    let again = match (&e, q.back()) {
+        (Ev::Move(a, ..), Some(Ev::Move(b, ..))) => a == b,
+        (Ev::Frame(false), Some(Ev::Frame(false))) => true,
+        _ => false,
+    };
+    if again {
+        q.pop_back();
+    }
+    q.push_back(e);
 }
 
 pub const WAKE: u32 = WM_APP + 1;
@@ -79,14 +103,15 @@ pub const WAKE: u32 = WM_APP + 1;
 pub const STRIP: u32 = WM_APP + 2;
 
 pub fn push(e: Ev) {
-    QUEUE.with_borrow_mut(|q| {
-        if let (Ev::Move(a, ..), Some(Ev::Move(b, ..))) = (&e, q.back()) {
-            if a == b {
-                q.pop_back();
-            }
+    let main = MAIN.load(Relaxed);
+    if main != 0 && main != unsafe { GetCurrentThreadId() } {
+        far(|q| add(q, e));
+        unsafe {
+            let _ = PostThreadMessageW(main, WM_NULL, WPARAM(0), LPARAM(0));
         }
-        q.push_back(e);
-    });
+        return;
+    }
+    QUEUE.with_borrow_mut(|q| add(q, e));
     // Many messages are sent, not posted, and `GetMessageW` handles those without returning. A
     // posted one makes it return, so that the event is not left until something else happens.
     if !CALLED.replace(true) {
@@ -96,7 +121,7 @@ pub fn push(e: Ev) {
     }
 }
 pub fn next() -> Option<Ev> {
-    let e = QUEUE.with_borrow_mut(|q| q.pop_front());
+    let e = QUEUE.with_borrow_mut(|q| q.pop_front()).or_else(|| far(|q| q.pop_front()));
     if e.is_none() {
         CALLED.set(false);
     }
@@ -104,7 +129,7 @@ pub fn next() -> Option<Ev> {
 }
 /// The pointer over text: a text cursor.
 pub fn text_cursor(on: bool) {
-    if TEXT_CURSOR.replace(on) != on {
+    if TEXT_CURSOR.swap(on, Relaxed) != on {
         unsafe {
             if let Ok(c) = LoadCursorW(None, if on { IDC_IBEAM } else { IDC_ARROW }) {
                 SetCursor(Some(c));
@@ -128,6 +153,10 @@ pub fn tell_look() {
     }
 }
 
+/// For the window with the settings, whose messages come here in part.
+pub fn written(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    unsafe { proc(h, m, w, l) }
+}
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         let me = id(h);
@@ -159,7 +188,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 push(Ev::Wheel(me, (w.0 >> 16) as i16 as i32, p.x, p.y));
             }
             WM_SETCURSOR => {
-                if let Ok(c) = LoadCursorW(None, if TEXT_CURSOR.get() { IDC_IBEAM } else { IDC_ARROW }) {
+                if let Ok(c) = LoadCursorW(None, if TEXT_CURSOR.load(Relaxed) { IDC_IBEAM } else { IDC_ARROW }) {
                     SetCursor(Some(c));
                 }
                 return LRESULT(1);
@@ -223,6 +252,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
                 return DefWindowProcW(h, m, w, l);
             }
+            crate::frame::READER => return crate::uia::answer(hwnd(l.0), w, LPARAM(windows::Win32::UI::Accessibility::UiaRootObjectId as isize)).unwrap_or(LRESULT(0)),
             // ABN_FULLSCREENAPP and friends: look at the windows again.
             STRIP => push(Ev::Shell(4, 0)),
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
@@ -241,6 +271,7 @@ pub const HOST: PCWSTR = styled_mate::HOST;
 pub fn register() -> Result<()> {
     unsafe {
         let hi = GetModuleHandleW(None)?;
+        MAIN.store(GetCurrentThreadId(), Relaxed);
         IDS.set([RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated")), call_message(), styled_mate::sized()]);
         for name in [CLASS, HOST] {
             let wc = WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: name, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
@@ -404,7 +435,9 @@ pub fn focus(h: isize) {
     }
 }
 pub fn held(k: VIRTUAL_KEY) -> bool {
-    unsafe { GetKeyState(k.0 as i32) < 0 }
+    // The keys of the window with the settings go to another thread.
+    let state = unsafe { if crate::frame::KEYED.load(Relaxed) { GetAsyncKeyState(k.0 as i32) } else { GetKeyState(k.0 as i32) } };
+    state < 0
 }
 /// Tell the input method where the caret is, so its window opens next to it.
 pub fn caret(h: isize, x: i32, y: i32, height: i32) {

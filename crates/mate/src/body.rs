@@ -3,11 +3,12 @@ use crate::climb::{Build, Step};
 use windows::core::Result;
 use windows::Win32::Foundation::HWND;
 
-/// What comes out of the computer: whether it is music or the like, and 1 on a beat and then quickly less.
+/// The music: whether a player plays, 1 on a beat of it and then quickly less, and how strong it is, from 0 to 1.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Heard {
-    pub loud: bool,
+    pub plays: bool,
     pub hit: f32,
+    pub force: f32,
 }
 /// All a body needs to know for one picture. Lengths are in pixels, heights counted from the feet upwards.
 #[derive(Clone, Copy, Debug, Default)]

@@ -65,9 +65,8 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let n = st.tasks_on(ctx.monitor).len();
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
-        // Start is always there, and so are settings that were minimised.
-        let own = if st.put_away.is_some() { 2.0 } else { 1.0 };
-        let (least, room) = (10.0 + bar::SLOT * own, ctx.w - MARGIN * 2.0 - others);
+        // Start is always there.
+        let (least, room) = (10.0 + bar::SLOT, ctx.w - MARGIN * 2.0 - others);
         ctx.apps = fit_apps(n, bar::SLOT, least, room);
         if ctx.apps >= n.min(4) && room >= least {
             break;
@@ -193,6 +192,11 @@ pub fn near(st: &State, ctx: Ctx, (x, y): (f32, f32), s: (f32, f32)) -> Rect {
     let y = if y + OFF + s.1 <= end { y + OFF } else if y - OFF - s.1 >= top { y - OFF - s.1 } else { (end - s.1).max(top) };
     // The pointer may be on the bar itself.
     held(ctx, rect(x + OFF, y.min(end - s.1).max(top), s.0, s.1))
+}
+/// In the lower left corner, beside or above the bar: there Windows has its window to run something.
+pub fn corner(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
+    let end = if st.cfg.bar.edge == Edge::Bottom && lift(st, ctx) <= STRIP { ctx.h - STRIP } else { ctx.h - MARGIN };
+    held(ctx, rect(MARGIN, end - s.1, s.0, s.1))
 }
 /// Where a panel may be moved to: anywhere, as long as all of it can be seen.
 pub fn held(ctx: Ctx, r: Rect) -> Rect {
