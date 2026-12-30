@@ -11,7 +11,7 @@ use crate::win::{self, Call, Ev};
 use styled_compose::{Bitmap, Gfx};
 use styled_core::agents::{Agent, Phase};
 use styled_core::color::{Color, Palette};
-use styled_core::config::{Agents, Config, Edge, Gadget, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
+use styled_core::config::{Agents, Config, Corner, Edge, Gadget, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
 use styled_core::edit::TextBox;
 use styled_core::i18n::tr;
 use styled_core::keys::{Keys, No, Shortcut};
@@ -40,6 +40,10 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub enum Tick {
     Minute,
     Second,
+    /// The next picture in the widget.
+    Photo,
+    /// What is dragged along the bar has rested on another icon.
+    Into,
     Stats,
     /// Something the pill shows has run out.
     Pill,
@@ -268,6 +272,8 @@ pub struct App {
     pub turned: i32,
     /// The app whose volume is being scrolled, since when, and where the pointer was.
     pub scrolled: Option<(String, Instant, (f32, f32))>,
+    /// The icon that what is dragged along the bar is over, and where the pointer was then.
+    pub over: Option<(String, f32)>,
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
     /// The keyboard goes on in what opens next to the menu.
@@ -452,6 +458,7 @@ impl App {
             switch_cursor: None,
             turned: 0,
             scrolled: None,
+            over: None,
             grab: crate::input::Grab::None,
             focus_tray: false,
             focus_part: false,
@@ -544,6 +551,10 @@ impl App {
             os::setstyle::tidy();
         }
         a.speech_start();
+        a.watch_corners();
+        if a.st.awake() {
+            os::awake::keep(true);
+        }
         a.arrived();
         if taskbar::early() {
             a.after(Tick::Desktop, 250);
@@ -552,6 +563,43 @@ impl App {
             a.open(What::Welcome(0), None, None);
         }
         Ok(a)
+    }
+
+    /// Listen to the corners that have something to do.
+    fn watch_corners(&mut self) {
+        let used = self.st.cfg.corners.at.map(|c| c != Corner::Nothing);
+        // A practice copy leaves the pointer of the user alone.
+        if !self.run.hands_off {
+            os::corners::watch(used, self.link.post(Msg::Corner));
+        }
+    }
+    /// The pointer was pushed into a corner.
+    pub fn corner(&mut self, monitor: isize, i: usize) {
+        // Not over a game or a film.
+        if self.game || wins::fullscreen(wins::foreground()) == Some(monitor) || !self.screens.iter().any(|s| s.m.id == monitor) {
+            return;
+        }
+        let what = match self.st.cfg.corners.at[i] {
+            Corner::Nothing => return,
+            Corner::Desktop => return self.act(Act::ShowDesktop, self.keyboard()),
+            Corner::Windows => return self.act(Act::Url(crate::search::TASK_VIEW.into()), self.keyboard()),
+            Corner::Lock => return self.act(Act::Session(Session::Lock), self.keyboard()),
+            Corner::Search => What::Spot,
+            Corner::Start => What::Start,
+            Corner::Quick => What::Quick(Quick::Main),
+            Corner::Notifications => What::Widget(Island::Notifications),
+            Corner::Clips => What::Clips,
+        };
+        if self.panel() == Some(&what) && !self.soft {
+            self.close(true)
+        } else {
+            self.open(what, Some(monitor), None)
+        }
+    }
+    pub fn next_photo(&mut self) {
+        self.st.photo = self.st.photo.wrapping_add(1);
+        self.cancel(Tick::Photo);
+        self.dirty |= topic::VIEW;
     }
 
     // Time.
@@ -789,6 +837,10 @@ impl App {
                 }
                 self.dirty |= topic::TIMER | if self.st.isle_open || self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
             }
+            Tick::Photo => {
+                self.next_photo();
+                self.dirty |= topic::VIEW;
+            }
             Tick::Stats => {
                 let top = match self.shown.panel.as_ref().map(|p| &p.what) {
                     Some(What::Widget(Island::Memory)) => Some(true),
@@ -895,6 +947,7 @@ impl App {
                 }
             }
             Tick::Dive => self.dive(),
+            Tick::Into => self.rests_on_icon(),
             Tick::Switcher => self.open_switcher(),
             Tick::Apps => {
                 self.apps_at = None;
@@ -1064,6 +1117,12 @@ impl App {
             }
             Ev::Mate(size) => self.mate_sized(size),
             Ev::Wish(about, what) => self.mate_wishes(about, what),
+            // Windows does not tell us of our own windows as it does of others.
+            Ev::Held(h, true) => self.drag_starts(h),
+            Ev::Held(h, false) => {
+                self.drag_ends(h);
+                self.after(Tick::Windows, 40);
+            }
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
@@ -1123,7 +1182,7 @@ impl App {
     /// Let the icon of an app feel something, wherever it can be seen.
     pub fn poke(&mut self, id: &str, p: Poke) {
         for s in self.screens.iter_mut().filter(|s| s.side == Side::Here) {
-            let _ = s.with(&self.st, self.motion, Slot::Bar(Island::Apps), |cx, s| s.page.poke(cx, id, p));
+            let _ = s.with(&self.st, self.motion, Slot::Bar(Island::Apps), |cx, s| s.page.poke(cx, &cx.st.stands_for(id), p));
         }
     }
     /// The icon dives again and again until the app has a new window, or it takes too long.
@@ -1159,18 +1218,15 @@ impl App {
         let at = self.st.wins.iter().find(|w| w.hwnd == h)?.monitor;
         let place = wins::seen(h)?;
         let s = self.screens.iter_mut().find(|s| s.m.id == at)?;
-        Some((at, s.tuck(self.motion, &id, h, place, back)?))
+        Some((at, s.tuck(self.motion, &self.st.stands_for(&id), h, place, back)?))
     }
     /// It was put away by its own button, by a key or by us: it slips into its icon.
     fn slip(&mut self, h: isize) {
         self.forget_return(h);
         // All of them at once would only be a mess, and one that is on its way goes on.
         if self.screens.iter().all(|s| !s.has_tuck(h)) && self.screens.iter().map(|s| s.tuck_count()).sum::<usize>() < 3 {
-            if wins::gone(h) {
-                self.tuck(h, false);
-            } else {
-                self.hold(h);
-            }
+            // Most are gone by now. What lies there then is their picture, and that is kept for when they come back.
+            self.hold(h);
         }
     }
     pub fn put_away(&mut self, h: isize) {
@@ -1188,7 +1244,8 @@ impl App {
         let Some(at) = self.st.wins.iter().find(|w| w.hwnd == h).map(|w| w.monitor) else { return };
         let Some(place) = wins::seen(h) else { return };
         let motion = self.motion;
-        if self.screens.iter_mut().find(|s| s.m.id == at).is_some_and(|s| s.lay_over(motion, &id, h, place)) {
+        if let Some(lies) = self.screens.iter_mut().find(|s| s.m.id == at).and_then(|s| s.lay_over(motion, &self.st.stands_for(&id), h, place)) {
+            still::keep(h, lies);
             self.leaving.push((h, Instant::now()));
             self.after(Tick::Leaving, 0);
         }
@@ -1228,6 +1285,7 @@ impl App {
         }
         if wins::away(h) {
             if let Some((at, time)) = self.tuck(h, true) {
+                still::forget(h);
                 self.returns.push(Return { window: h, screen: at, when: Instant::now() + time + Duration::from_millis(10), there: None, still: None, fading: None });
                 return self.after(Tick::Back, 0);
             }
@@ -1327,6 +1385,7 @@ impl App {
     }
     /// Remember where the windows are, and find those that are awaited behind a sheet.
     fn place_windows(&mut self) {
+        still::tidy();
         let mut seen: Vec<&str> = vec![];
         let mut new = false;
         // From front to back, so the first one of an app is the one used last.
@@ -1460,6 +1519,15 @@ impl App {
         let st = &mut self.st;
         match m {
             Msg::Key(k) => self.key(k),
+            Msg::Corner((m, i)) => self.corner(m, i),
+            Msg::Photo(Some(f)) => {
+                self.set(|c| {
+                    c.widgets.photos.retain(|p| *p != f);
+                    c.widgets.photos.push(f);
+                });
+                self.st.photo = self.st.cfg.widgets.photos.len() - 1;
+            }
+            Msg::Photo(None) => self.say(tr("This file cannot be shown"), tr("Choose a JPG, a PNG or another picture")),
             Msg::Explorer(_) => {}
             Msg::Players(players) => {
                 st.players = players;
@@ -2139,6 +2207,9 @@ impl App {
         }
         self.st.results = crate::search::refresh(&self.st, &q, &self.st.results);
         self.st.selected = self.st.selected.min(self.st.results.len().saturating_sub(1));
+        if !self.st.found().contains(&self.st.selected) {
+            self.st.sift(self.st.part);
+        }
     }
 
     /// Exchange pins that cannot be started for the apps they stand for.
@@ -2498,7 +2569,7 @@ impl App {
             What::Quick(Quick::Tray) => Island::Tray,
             What::Weather | What::Quick(_) => Island::Status,
             What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
-            What::Windows(_) => Island::Apps,
+            What::Windows(_) | What::Folder(_) => Island::Apps,
             _ => Island::Pill,
         };
         let from = match &what {
@@ -2590,11 +2661,16 @@ impl App {
         match w {
             What::Start | What::Spot => {
                 self.st.drafts.insert(Field::Search, TextBox::default());
-                (self.st.results, self.st.selected) = (vec![], 0);
+                (self.st.results, self.st.selected, self.st.part) = (vec![], 0, None);
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
                 if self.st.cfg.search.recent && *w == What::Start {
                     jobs::recent(&self.link);
+                }
+            }
+            What::Folder(k) => {
+                if let Some(f) = self.st.folder(k).cloned() {
+                    self.st.drafts.insert(Field::Folder(f.id), TextBox::new(&f.name));
                 }
             }
             What::Clips => self.open_clips(),
@@ -3258,6 +3334,9 @@ impl App {
         }
         if was.keys != now.keys {
             self.take_keys();
+        }
+        if was.corners != now.corners {
+            self.watch_corners();
         }
         if was.general.settings != now.general.settings {
             self.style_windows();

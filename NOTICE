@@ -17,9 +17,32 @@ Parts that have terms or authors of their own:
 - crates/motion, crates/shapes and crates/compose can also be used under MIT or Apache-2.0; see the files in those folders.
 - crates/shell/styler, which styles the Settings app of Windows, is made from the Windhawk mod "Windows 11 Settings Styler" by
   m417z, https://github.com/m417z/my-windhawk-mods, GPL-3.0.
+- The arrangement of the search, the style "Flipside", the hot corners
+  (crates/platform/src/corners.rs) and the idea of setups follow Flipside by blixfncs123-blip,
+  https://github.com/blixfncs123-blip/Flipside, MIT License. Its text is below.
 - Many ideas of the dynamic island come from "Dynamic Island for Windows" by Himanshu, MIT.
 - What is known about the requests of notification-area icons comes from ManagedShell, https://github.com/cairoshell/ManagedShell,
   Apache-2.0.
 - Weather data by Open-Meteo, https://open-meteo.com, CC BY 4.0.
+
+Flipside, MIT License, Copyright (c) 2026 blixfncs123-blip:
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
 
 Styled is an independent project, not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft.

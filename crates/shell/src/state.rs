@@ -53,6 +53,8 @@ pub enum What {
     /// A widget on the desktop.
     Card(styled_core::config::Gadget, styled_core::config::Extent),
     Weather,
+    /// What is in a folder on the bar.
+    Folder(String),
     /// The windows of one app.
     Windows(String),
     /// One of them, taken from there by the pointer.
@@ -94,6 +96,8 @@ pub enum Quick {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Menu {
     App(String),
+    /// Of a folder on the bar.
+    Folder(String),
     StartApp(String),
     /// Asks first: many uninstallers do not.
     Uninstall(String),
@@ -172,6 +176,10 @@ pub enum Field {
     Todo,
     /// What a set of windows is to be called.
     Layout,
+    /// The name of a folder on the bar.
+    Folder(u32),
+    /// What a setup is to be called.
+    Setup,
     Agenda,
     Timer,
     WifiPassword,
@@ -395,6 +403,9 @@ pub enum Act {
     NewWindow(String),
     Pin(String),
     Unpin(String),
+    /// Out of its folder on the bar; and a folder that is not wanted any more.
+    TakeOut(String),
+    Unfold(String),
     StartPin(String, bool),
     Uninstall(String),
     HideApp(String),
@@ -414,6 +425,12 @@ pub enum Act {
     KeepSet,
     OpenSet(String),
     Media(os::media::Cmd),
+    /// Everything out of the way, or back again.
+    ShowDesktop,
+    /// Windows asks first.
+    EmptyBin,
+    /// The computer does not go to sleep, and neither do the screens; or as usual again.
+    Awake(bool),
     /// A page of the open island.
     Leaf(Leaf),
     /// Mute the microphone for every program, or not any more.
@@ -458,6 +475,15 @@ pub enum Act {
     ChooseWall,
     /// The animations of Windows itself.
     WindowsMoves(bool),
+    /// This corner of the screen is chosen in the settings.
+    PickCorner(usize),
+    /// Another picture for the widget, the next one, and a picture that is not wanted any more.
+    AddPhoto,
+    NextPhoto,
+    /// Put on one of our setups, or one of the user; keep how it is now.
+    ReadySetup(usize),
+    Setup(String),
+    KeepSetup,
     /// The code of the look, with the picture on the desktop or without it.
     LookCopy(bool),
     LookPaste,
@@ -471,6 +497,8 @@ pub enum Act {
     Submit(Field),
     Slide(Slide),
     Result(usize),
+    /// Only results of this kind, or all of them again.
+    Part(Part),
     Session(Session),
     Wifi(bool),
     Bluetooth(bool),
@@ -526,6 +554,35 @@ pub struct Hit {
     /// Further things to do: glyph, name, action.
     pub more: Vec<(char, &'static str, Act)>,
     pub score: i32,
+}
+impl Hit {
+    pub fn part(&self) -> Part {
+        match &self.act {
+            Act::Launch(_) => Part::Apps,
+            Act::Setting(_) => Part::Settings,
+            Act::Window(_) => Part::Windows,
+            Act::Paste(_) => Part::Clips,
+            _ if matches!(self.icon, IconRef::File(_)) => Part::Files,
+            Act::Url(u) if u.starts_with("ms-settings:") || u.starts_with("windowsdefender:") => Part::Settings,
+            Act::Url(u) if u.starts_with("http") => Part::Web,
+            _ => Part::Commands,
+        }
+    }
+}
+/// What kinds of things a search finds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Apps,
+    Windows,
+    Settings,
+    Files,
+    Commands,
+    /// What was copied.
+    Clips,
+    Web,
+}
+impl Part {
+    pub const ALL: [Part; 7] = [Part::Apps, Part::Windows, Part::Settings, Part::Files, Part::Commands, Part::Clips, Part::Web];
 }
 
 #[derive(Clone, Debug)]
@@ -807,9 +864,17 @@ pub struct State {
     pub hsv: [[f32; 3]; Dye::COUNT],
     /// Which ring of the computer gets a colour in the settings.
     pub ring: usize,
+    /// The icon on the bar that would become a folder if the one in the hand were let go now.
+    pub into: Option<String>,
+    /// The corner of the screen that is chosen in the settings.
+    pub corner: usize,
+    /// Which picture the widget shows, counted on for ever.
+    pub photo: usize,
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
+    /// The only kind of them that is shown.
+    pub part: Option<Part>,
     /// What the list of copied things shows, and which part of them.
     pub clips: Vec<u64>,
     /// The emojis on offer, and those used last.
@@ -846,6 +911,23 @@ pub struct State {
 }
 
 impl State {
+    /// Whether the computer is kept from sleeping. That was asked for since it was started, or it is over.
+    pub fn awake(&self) -> bool {
+        self.cfg.general.awake != 0 && os::awake::same(self.cfg.general.awake, os::awake::started())
+    }
+    /// The results that are shown, by their place among all of them.
+    pub fn found(&self) -> Vec<usize> {
+        (0..self.results.len()).filter(|i| self.part.is_none_or(|p| self.results[*i].part() == p)).collect()
+    }
+    /// The kinds there are among the results.
+    pub fn parts(&self) -> Vec<Part> {
+        Part::ALL.into_iter().filter(|p| self.results.iter().any(|h| h.part() == *p)).collect()
+    }
+    /// Show only one kind, as long as there is one of it, and choose the best of them.
+    pub fn sift(&mut self, part: Option<Part>) {
+        self.part = part.filter(|p| self.results.iter().any(|h| h.part() == *p));
+        self.selected = self.found().first().copied().unwrap_or(0);
+    }
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = styled_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
@@ -946,9 +1028,13 @@ impl State {
             windows_quiet: None,
             hsv: [[0.0; 3]; Dye::COUNT],
             ring: 0,
+            into: None,
+            corner: 0,
+            photo: 0,
             drafts: Default::default(),
             field: None,
             results: vec![],
+            part: None,
             clips: vec![],
             emoji: vec![],
             emoji_used: vec![],
@@ -1052,10 +1138,31 @@ impl State {
     }
     /// The app buttons of one screen.
     pub fn tasks_on(&self, monitor: isize) -> Vec<Task> {
+        styled_core::folders::fold(self.each_on(monitor), &self.cfg.bar.folders)
+    }
+    /// The same without folders.
+    pub fn each_on(&self, monitor: isize) -> Vec<Task> {
         if !self.own_only(monitor) {
             return self.tasks.clone();
         }
         styled_core::tasks::only(&self.tasks, monitor == self.main, |h| self.wins.iter().any(|w| w.hwnd == h && w.monitor == monitor))
+    }
+    /// The icon that stands for an app on the bar: its own, or that of its folder.
+    pub fn stands_for(&self, id: &str) -> String {
+        styled_core::folders::of(&self.cfg.bar.folders, id).map_or(id.into(), |f| f.key())
+    }
+    pub fn folder(&self, key: &str) -> Option<&styled_core::folders::Folder> {
+        styled_core::folders::find(&self.cfg.bar.folders, key)
+    }
+    pub fn folder_name(&self, key: &str) -> String {
+        self.folder(key).map(|f| f.name.trim()).filter(|n| !n.is_empty()).unwrap_or(styled_core::i18n::tr("Folder")).into()
+    }
+    /// What is in it, as far as it is here, in the order of the bar.
+    pub fn in_folder(&self, key: &str, monitor: isize) -> Vec<Task> {
+        let Some(f) = self.folder(key) else { return vec![] };
+        let mut v = self.each_on(monitor);
+        v.retain(|t| f.apps.contains(&t.id));
+        v
     }
     /// The windows an app button of that screen stands for, front to back. If they are all elsewhere, those.
     pub fn windows_on(&self, id: &str, monitor: isize) -> Vec<&os::wins::Win> {

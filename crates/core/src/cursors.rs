@@ -122,6 +122,7 @@ impl Glass {
         let body = match f {
             FluentGlass => (by(0x4a4a4a, 0xfdfdfd), by(0x1e1e1e, 0xe3e3e3)),
             IosGlass => (by(0x55555c, 0xffffff), by(0x1c1c20, 0xe6e6ec)),
+            Flipside => (by(0x4c4f56, 0xfafafc), by(0x1f2126, 0xe4e5ea)),
             Frosted => (own.0.mix(white, if d { 0.3 } else { 0.5 }), own.1.mix(white, if d { 0.22 } else { 0.4 })),
             Mica if d => (hsl(h, 0.3, 0.2), hsl(h, 0.32, 0.12)),
             Mica => (hsl(h, 0.42, 0.95), hsl(h, 0.42, 0.86)),
@@ -144,6 +145,7 @@ impl Glass {
             FluentGlass => 0.62,
             LiquidGlass => 0.2,
             IosGlass => 0.42,
+            Flipside => 0.5,
             Frosted => 0.66,
             Mica => 0.86,
             Minimal | Contrast => 1.0,
@@ -163,6 +165,7 @@ impl Glass {
                 LiquidGlass => 0.95,
                 Aero => 0.85,
                 IosGlass => 0.7,
+                Flipside => 0.45,
                 Terminal => 0.0,
                 Frosted => 0.25,
                 Neon => 0.2,

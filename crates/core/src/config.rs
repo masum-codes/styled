@@ -52,7 +52,11 @@ choice!(
 );
 choice!(
     /// What a widget on the desktop shows: `Clock` in numbers, `Dial` with hands.
-    Gadget { Clock, Dial, Calendar, Weather, Music, Computer, Limits, Screen, Sound }
+    Gadget { Clock, Dial, Calendar, Weather, Music, Computer, Limits, Screen, Sound, World, Focus, Photo }
+);
+choice!(
+    /// What happens when the pointer is pushed into a corner of the screen.
+    Corner { Nothing, Search, Start, Quick, Notifications, Clips, Desktop, Windows, Lock }
 );
 choice!(
     /// How large a widget is.
@@ -158,6 +162,15 @@ pub struct Config {
     pub mate: Mate,
     pub windows: crate::zones::Windows,
     pub keys: crate::keys::Keys,
+    pub corners: Corners,
+    pub setups: crate::setups::Setups,
+}
+
+/// The hot corners: top left, top right, and the two below.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Corners {
+    pub at: [Corner; 4],
 }
 
 /// What the second bar can show, from the left to the right.
@@ -309,6 +322,11 @@ pub struct Widgets {
     /// Nothing at all is a file from before 1.0.3.
     #[serde(default)]
     pub rings: Vec<String>,
+    /// The cities of the world clocks.
+    pub cities: Vec<String>,
+    /// The pictures to be shown one after the other, and for how many minutes each; 0 for as long as nobody clicks.
+    pub photos: Vec<String>,
+    pub photo_minutes: u32,
     pub list: Vec<Card>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -324,7 +342,7 @@ pub struct Card {
 }
 impl Default for Widgets {
     fn default() -> Self {
-        let mut w = Self { on: true, drag: false, seconds: true, scale: 1.0, rings: vec![String::new(); 4], list: vec![] };
+        let mut w = Self { on: true, drag: false, seconds: true, scale: 1.0, rings: vec![String::new(); 4], cities: crate::cities::USUAL.map(String::from).to_vec(), photos: vec![], photo_minutes: 10, list: vec![] };
         for (kind, size) in [(Gadget::Dial, Extent::Small), (Gadget::Calendar, Extent::Small), (Gadget::Weather, Extent::Medium), (Gadget::Music, Extent::Medium), (Gadget::Computer, Extent::Small)] {
             w.add(kind, size);
         }
@@ -342,8 +360,11 @@ impl Widgets {
         let id = self.list.iter().map(|c| c.id).max().unwrap_or(0) + 1;
         self.list.push(Card { id, kind, size, at: None });
     }
+    pub const PHOTOS: usize = 50;
     fn repair(&mut self) {
         self.list.truncate(Self::MOST);
+        self.photos.truncate(Self::PHOTOS);
+        crate::cities::repair(&mut self.cities);
         // Its rings lie one inside the other since 1.0.3, and it is as large as the clock.
         if self.rings.is_empty() {
             self.list.iter_mut().filter(|c| c.kind == Gadget::Computer && c.size == Extent::Medium).for_each(|c| c.size = Extent::Small);
@@ -532,6 +553,8 @@ pub struct General {
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
+    /// The computer stays awake: when it was started when that was asked for, or 0. It ends with the next start.
+    pub awake: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -643,6 +666,8 @@ pub struct Bar {
     pub disk: DiskShows,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
+    /// Several apps behind one icon.
+    pub folders: Vec<crate::folders::Folder>,
     pub hidden_apps: Vec<String>,
     pub icons: BTreeMap<String, String>,
     pub start_pins: Option<Vec<String>>,
@@ -805,6 +830,7 @@ impl Default for General {
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
+            awake: 0,
             }
     }
 }
@@ -849,6 +875,7 @@ impl Default for Bar {
             labels: true,
             disk: DiskShows::Free,
             pins: None,
+            folders: vec![],
             hidden_apps: vec![],
             icons: BTreeMap::new(),
             start_pins: None,
@@ -946,6 +973,8 @@ impl Config {
             mate: section(&t, "mate"),
             windows: section(&t, "windows"),
             keys: section(&t, "keys"),
+            corners: section(&t, "corners"),
+            setups: section(&t, "setups"),
         };
         c.repair();
         // They used to be a list in Home. Whoever had it there gets it on the bar; the next save forgets the old switch.
@@ -976,6 +1005,8 @@ impl Config {
         self.widgets.repair();
         self.top.repair();
         self.windows.repair();
+        self.setups.repair();
+        crate::folders::repair(&mut self.bar.folders);
         if self.general.language != "en" {
             self.general.language = "auto".into();
         }

@@ -48,6 +48,12 @@ fn unseen(h: HWND, w: i32) -> (i32, i32) {
         sane((q.right - q.left - w) / 2, 0)
     }
 }
+/// What Windows remembers of a window that was put away counts its unseen borders: left, right and below. `w` and `h` are
+/// what is to be seen of it.
+fn fit(win: Rect, w: f32, h: f32) -> Rect {
+    let border = win.w - w;
+    if border > 0.5 && border < 40.0 { rect(win.x + (border / 2.0).round(), win.y, w, h) } else { win }
+}
 fn sane(x: i32, y: i32) -> (i32, i32) {
     let ok = |v: i32| if (0..40).contains(&v) { v } else { 0 };
     (ok(x), ok(y))
@@ -206,14 +212,17 @@ impl Thumbs {
         self.drop_flights(was);
         made.inspect_err(|_| self.land(src)).is_ok()
     }
-    /// A picture of the window lies over it and does not move, until `tuck` or `land`.
-    pub fn hold(&mut self, src: isize, win: Rect, radius: f32) -> bool {
+    /// A picture of the window lies over it and does not move, until `tuck` or `land`. Where it lies.
+    pub fn hold(&mut self, src: isize, win: Rect, radius: f32) -> Option<Rect> {
         self.land(src);
+        let mut lies = win;
         let made = self.fly(src, 0.05, |w, h| {
-            let at = rect(win.x, win.y, w, h);
+            let at = fit(win, w, h);
+            let at = rect(at.x, at.y, w, h);
+            lies = at;
             Way { place: Box::new(move |_| at), round: Box::new(move |_| radius), opacity: Box::new(|_| 1.0) }
         });
-        made.inspect_err(|_| self.land(src)).is_ok()
+        made.inspect_err(|_| self.land(src)).ok().map(|_| lies)
     }
     /// The window that was at `from` gets to `to`, where it is by now. It stays there until `land`.
     pub fn grow(&mut self, src: isize, (from, r0): (Rect, f32), (to, r1): (Rect, f32), time: Duration) -> bool {
@@ -231,9 +240,7 @@ impl Thumbs {
     }
     fn glide(&mut self, src: isize, win: Rect, icon: Rect, back: bool, radius: f32, time: f32) -> Result<()> {
         self.fly(src, time, |w, h| {
-            // What Windows remembers of a window that was put away counts its unseen borders: left, right and below.
-            let border = win.w - w;
-            let win = if border > 0.5 && border < 40.0 { rect(win.x + (border / 2.0).round(), win.y, w, h) } else { win };
+            let win = fit(win, w, h);
             let u = move |s: f32| if back { 1.0 - s } else { s };
             // It keeps its proportions, and ends inside the icon.
             let end = (icon.w / win.w).min(icon.h / win.h);

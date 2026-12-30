@@ -183,6 +183,32 @@ pub fn load(path: &str, max: u32) -> Result<Pixels> {
         copy_out(&f, &fr.cast()?, max)
     }
 }
+/// The same, turned as the camera was held.
+pub fn upright(path: &str, max: u32) -> Result<Pixels> {
+    unsafe {
+        let f = wic()?;
+        let d = f.CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
+        let fr = d.GetFrame(0)?;
+        let told = |m: IWICMetadataQueryReader| {
+            [w!("/app1/ifd/{ushort=274}"), w!("/ifd/{ushort=274}")].into_iter().find_map(|q| {
+                let mut v = windows::Win32::System::Com::StructuredStorage::PROPVARIANT::default();
+                m.GetMetadataByName(q, &mut v).ok()?;
+                u16::try_from(&v).ok()
+            })
+        };
+        let turn = match fr.GetMetadataQueryReader().ok().and_then(told).unwrap_or(1) {
+            3 => WICBitmapTransformRotate180,
+            6 => WICBitmapTransformRotate90,
+            8 => WICBitmapTransformRotate270,
+            _ => return copy_out(&f, &fr.cast()?, max),
+        };
+        // It asks for the lines in another order, which not every format can do from the file.
+        let all = f.CreateBitmapFromSource(&fr, WICBitmapCacheOnLoad)?;
+        let r = f.CreateBitmapFlipRotator()?;
+        r.Initialize(&all, turn)?;
+        copy_out(&f, &r.cast()?, max)
+    }
+}
 pub fn decode(bytes: &[u8], max: u32) -> Result<Pixels> {
     unsafe {
         let f = wic()?;

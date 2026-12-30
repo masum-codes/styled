@@ -1147,10 +1147,10 @@ impl Overlay {
         self.tucks.push((h, (!back).then(|| Instant::now() + time)));
         Some(time)
     }
-    /// It is about to go there: until its program has put it away, its picture lies over it.
-    pub fn lay_over(&mut self, motion: Motion, id: &str, h: isize, place: Rect) -> bool {
+    /// It is about to go there: until its program has put it away, its picture lies over it. Where on the screen.
+    pub fn lay_over(&mut self, motion: Motion, id: &str, h: isize, place: Rect) -> Option<Rect> {
         if motion.tuck().is_zero() || self.kept_off || place.w < 40.0 || place.h < 40.0 || self.icon_of(id).is_none() {
-            return false;
+            return None;
         }
         let win = place.offset(-self.m.x as f32, -self.m.y as f32);
         let round = self.window_round(win);
@@ -1160,13 +1160,13 @@ impl Overlay {
             self.raise();
         }
         self.tucks.retain(|r| r.0 != h);
-        let ok = self.thumbs.hold(h, win, round);
-        if ok {
+        let lies = self.thumbs.hold(h, win, round);
+        if lies.is_some() {
             self.tucks.push((h, None));
         } else {
             self.rest();
         }
-        ok
+        lies.map(|r| r.offset(self.m.x as f32, self.m.y as f32))
     }
     /// Stills are laid under what we show here, not over it.
     fn tell_layer(&self) {
@@ -1215,7 +1215,7 @@ impl Overlay {
         if time.is_zero() || self.kept_off || to.w < 40.0 || to.h < 40.0 {
             return false;
         }
-        let Some(from) = self.icon_of(id) else { return false };
+        let Some(from) = self.icon_of(&st.stands_for(id)) else { return false };
         self.uncover(id, Duration::ZERO);
         let to = to.offset(-self.m.x as f32, -self.m.y as f32);
         let size = (72.0 * self.scale).round();

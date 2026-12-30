@@ -5,14 +5,14 @@ use crate::wins;
 use crate::Post;
 use styled_shapes::{rect, Rect};
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Mutex, Once};
 use std::time::{Duration, Instant};
 use windows::core::w;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::GetCurrentProcessId;
+use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::Input::*;
@@ -49,6 +49,10 @@ pub struct Still {
 impl Still {
     /// A picture of this part of the screen as it is now. Nobody sees it yet.
     pub fn take(r: Rect) -> Option<Still> {
+        Still::of(r, None)
+    }
+    /// The same with a picture that was kept: it begins at the corner of `r`.
+    fn of(r: Rect, kept: Option<HBITMAP>) -> Option<Still> {
         static CLASS: Once = Once::new();
         unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             unsafe { DefWindowProcW(h, m, w, l) }
@@ -80,12 +84,15 @@ impl Still {
             SetWindowRgn(me, Some(open), false);
             let screen = GetDC(None);
             let dc = CreateCompatibleDC(Some(screen));
-            let pic = CreateCompatibleBitmap(screen, w, h);
+            let pic = kept.unwrap_or_else(|| CreateCompatibleBitmap(screen, w, h));
             let old = SelectObject(dc, pic.into());
-            let ok = BitBlt(dc, 0, 0, w, h, Some(screen), x, y, SRCCOPY).is_ok()
-                && UpdateLayeredWindow(me, Some(screen), Some(&POINT { x, y }), Some(&SIZE { cx: w, cy: h }), Some(dc), Some(&POINT::default()), COLORREF(0), Some(&solid(255)), ULW_ALPHA).is_ok();
+            let from = if kept.is_some() { POINT { x: x - r.x as i32, y: y - r.y as i32 } } else { POINT::default() };
+            let ok = (kept.is_some() || BitBlt(dc, 0, 0, w, h, Some(screen), x, y, SRCCOPY).is_ok())
+                && UpdateLayeredWindow(me, Some(screen), Some(&POINT { x, y }), Some(&SIZE { cx: w, cy: h }), Some(dc), Some(&from), COLORREF(0), Some(&solid(255)), ULW_ALPHA).is_ok();
             SelectObject(dc, old);
-            let _ = DeleteObject(pic.into());
+            if kept.is_none() {
+                let _ = DeleteObject(pic.into());
+            }
             let _ = DeleteDC(dc);
             ReleaseDC(None, screen);
             ok.then_some(s)
@@ -96,10 +103,15 @@ impl Still {
             let _ = SetWindowPos(hwnd(self.h), Some(hwnd(self.under)), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
         }
     }
-    pub fn fade(&self, opacity: u8) {
+    /// Directly over this window, and under everything that is over it.
+    pub fn cover(&self, window: isize) {
         unsafe {
-            let _ = UpdateLayeredWindow(hwnd(self.h), None, None, None, None, None, COLORREF(0), Some(&solid(opacity)), ULW_ALPHA);
+            let over = GetWindow(hwnd(window), GW_HWNDPREV).unwrap_or(HWND_TOP);
+            let _ = SetWindowPos(hwnd(self.h), Some(over), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
         }
+    }
+    pub fn fade(&self, opacity: u8) {
+        fade(self.h, opacity);
     }
     pub fn number(&self) -> isize {
         self.h
@@ -112,6 +124,148 @@ impl Drop for Still {
         }
     }
 }
+/// How a window looked when it was put away. Nobody but this program sees it, and it goes with the window.
+struct Kept {
+    window: isize,
+    place: Rect,
+    picture: Picture,
+    /// Made and painted, but not shown: when it is needed, there is no time for that.
+    still: Option<isize>,
+}
+struct Picture(isize);
+impl Drop for Picture {
+    fn drop(&mut self) {
+        if self.0 != 0 {
+            unsafe {
+                let _ = DeleteObject(HGDIOBJ(self.0 as _));
+            }
+        }
+    }
+}
+impl Drop for Kept {
+    fn drop(&mut self) {
+        if let Some(s) = self.still.take() {
+            close(s);
+        }
+    }
+}
+/// The thread that hears first of a window that comes back. The stills for that have to be its own.
+static HEARS: AtomicU32 = AtomicU32::new(0);
+const PAINT: u32 = WM_APP + 1;
+/// This thread calls `returns`. What it has to do with this message of its own is in `heard`.
+pub(crate) fn hears() {
+    HEARS.store(unsafe { GetCurrentThreadId() }, Relaxed);
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+    }
+}
+pub(crate) fn heard(m: &MSG) {
+    if m.hwnd.is_invalid() && m.message == PAINT {
+        kept(|k| {
+            for k in k.iter_mut().filter(|k| k.still.is_none() && k.picture.0 != 0) {
+                if let Some(s) = Still::of(k.place, Some(HBITMAP(k.picture.0 as _))) {
+                    // Shown, but left out of the picture of the screen: so it is there at once.
+                    cloak(s.h, true);
+                    s.show();
+                    k.still = Some(s.h);
+                    std::mem::forget(s);
+                }
+                // The window manager has it now.
+                k.picture = Picture(0);
+            }
+        });
+    }
+}
+static KEPT: Mutex<Vec<Kept>> = Mutex::new(vec![]);
+fn kept<R>(f: impl FnOnce(&mut Vec<Kept>) -> R) -> R {
+    f(&mut KEPT.lock().unwrap_or_else(|e| e.into_inner()))
+}
+/// Keep what is to be seen at the place of this window, which is about to be put away. When it comes back without us,
+/// by another program or by keys, it is black until it has drawn itself. This hides that.
+pub fn keep(window: isize, place: Rect) {
+    /// A picture is as large as its window. Those put away last are the ones that come back.
+    const MOST: usize = 6;
+    let (w, h) = (place.w as i32, place.h as i32);
+    if w < 40 || h < 40 {
+        return;
+    }
+    unsafe {
+        // What was laid over it last has to be there.
+        let _ = windows::Win32::Graphics::Dwm::DwmFlush();
+        let screen = GetDC(None);
+        let dc = CreateCompatibleDC(Some(screen));
+        let pic = CreateCompatibleBitmap(screen, w, h);
+        let old = SelectObject(dc, pic.into());
+        let ok = BitBlt(dc, 0, 0, w, h, Some(screen), place.x as i32, place.y as i32, SRCCOPY).is_ok();
+        SelectObject(dc, old);
+        let _ = DeleteDC(dc);
+        ReleaseDC(None, screen);
+        let new = Kept { window, place, picture: Picture(pic.0 as isize), still: None };
+        tidy();
+        kept(|k| {
+            k.retain(|k| k.window != window);
+            if ok {
+                k.push(new);
+            }
+            let many = k.len().saturating_sub(MOST);
+            k.drain(..many);
+        });
+        let _ = PostThreadMessageW(HEARS.load(Relaxed), PAINT, WPARAM(0), LPARAM(0));
+    }
+}
+/// It comes back with an effect of ours, or not at all.
+pub fn forget(window: isize) {
+    kept(|k| k.retain(|k| k.window != window));
+}
+/// Windows that are no more need no picture.
+pub fn tidy() {
+    kept(|k| k.retain(|k| unsafe { IsWindow(Some(hwnd(k.window))) }.as_bool()));
+}
+/// It comes back this moment. Has to be called from a thread that handles messages, as the picture belongs to it.
+pub(crate) fn returns(window: isize) {
+    /// So long a program takes to draw itself, and so long the picture takes to clear.
+    const DRAWS: Duration = Duration::from_millis(110);
+    const CLEARS: u32 = 6;
+    let Some(mut k) = kept(|k| k.iter().position(|k| k.window == window).map(|i| k.remove(i))) else { return };
+    let Some(h) = k.still.take() else { return };
+    // Every millisecond counts: the black is on the screen with its next picture. So first it is covered, then looked at.
+    cloak(h, false);
+    // It may have got another size meanwhile, or the screen is another one. Where exactly it will be, Windows knows only
+    // now, and one that fills the screen may be a little less tall than when nobody saw it.
+    let was = k.place;
+    let less = |a: f32, b: f32| (-3.0..40.0).contains(&(a - b));
+    match wins::seen(window) {
+        Some(now) if (now.x - was.x).abs() < 40.0 && (now.y - was.y).abs() < 40.0 && less(was.w, now.w) && less(was.h, now.h) => {
+            if (now.x, now.y) != (was.x, was.y) {
+                unsafe {
+                    let _ = SetWindowPos(hwnd(h), None, now.x as i32, now.y as i32, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                }
+            }
+        }
+        _ => return close(h),
+    }
+    crate::util::thread("returns", move || {
+        std::thread::sleep(DRAWS);
+        for i in (0..CLEARS).rev() {
+            fade(h, (i * 255 / CLEARS) as u8);
+            std::thread::sleep(Duration::from_millis(14));
+        }
+        close(h);
+    });
+}
+fn cloak(still: isize, on: bool) {
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK};
+    let on = windows::core::BOOL::from(on);
+    unsafe {
+        let _ = DwmSetWindowAttribute(hwnd(still), DWMWA_CLOAK, &on as *const _ as _, size_of_val(&on) as u32);
+    }
+}
+fn fade(still: isize, opacity: u8) {
+    unsafe {
+        let _ = UpdateLayeredWindow(hwnd(still), None, None, None, None, None, COLORREF(0), Some(&solid(opacity)), ULW_ALPHA);
+    }
+}
+
 /// The colour on average of parts of the screen: `left, top, width, height`. Nothing of them is kept.
 pub fn mean(parts: &[(i32, i32, i32, i32)]) -> Option<[f32; 3]> {
     const N: i32 = 4;

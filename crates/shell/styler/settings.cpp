@@ -7880,11 +7880,17 @@ struct Menu {
     winrt::weak_ref<muxc::NavigationView> nav;
     winrt::weak_ref<FrameworkElement> host;
     winrt::weak_ref<FrameworkElement> at;
+    // Pressed, and most likely the next one to be chosen.
+    winrt::weak_ref<FrameworkElement> pressed;
     wuc::ShapeVisual plate{nullptr};
     wuc::CompositionRoundedRectangleGeometry shape{nullptr};
     wf::Rect last{};
     bool loaded = false;
     bool known = false;
+    bool coloured = false;
+    // Set while every picture is followed, and how many in a row were alike.
+    winrt::event_token frames{};
+    int alike = 0;
     std::vector<std::function<void()>> undo;
 };
 [[clang::no_destroy]] static Menu g_menu;
@@ -7954,8 +7960,23 @@ static float PlateCorners() {
     return v;
 }
 
-// The highlight goes to where the chosen page is.
-static void MovePlate() {
+static void TryMovePlate(FrameworkElement const& chosen = nullptr);
+// Items slide to their places. Where they are is not told to anybody then, so it
+// has to be looked at until they stay.
+static void Follow() {
+    g_menu.alike = 0;
+    if (g_menu.frames) {
+        return;
+    }
+    g_menu.frames = Media::CompositionTarget::Rendering([](auto&&, auto&&) {
+        TryMovePlate();
+        if (++g_menu.alike > 60 && g_menu.frames) {
+            Media::CompositionTarget::Rendering(std::exchange(g_menu.frames, {}));
+        }
+    });
+}
+// The highlight goes to where the chosen page is. `now` was chosen this moment.
+static void MovePlate(FrameworkElement const& now) {
     auto nav = g_menu.nav.get();
     if (!nav) {
         return;
@@ -7978,8 +7999,8 @@ static void MovePlate() {
         g_menu.last = {};
         wuxh::ElementCompositionPreview::SetElementChildVisual(host, g_menu.plate);
     }
-    FrameworkElement item{nullptr};
-    if (auto chosen = nav.SelectedItem()) {
+    FrameworkElement item = now ? now : g_menu.pressed.get();
+    if (auto chosen = item ? nullptr : nav.SelectedItem()) {
         item = nav.ContainerFromMenuItem(chosen).try_as<FrameworkElement>();
         if (!item) {
             item = chosen.try_as<FrameworkElement>();
@@ -7997,6 +8018,7 @@ static void MovePlate() {
     if (before == item && r == g_menu.last) {
         return;
     }
+    Follow();
     bool glide = before && before != item && g_menu.plate.Opacity() > 0;
     g_menu.at = item;
     g_menu.last = r;
@@ -8008,19 +8030,22 @@ static void MovePlate() {
     g_menu.plate.Opacity(1);
     winrt::Windows::Foundation::Numerics::float3 to{r.X, r.Y, 0};
     if (glide) {
-        auto s = c.CreateSpringVector3Animation();
-        s.FinalValue(to);
-        s.DampingRatio(0.72f);
-        s.Period(std::chrono::milliseconds(52));
+        auto s = c.CreateVector3KeyFrameAnimation();
+        s.InsertKeyFrame(1, to, c.CreateCubicBezierEasingFunction({0.2f, 0.7f}, {0.1f, 1}));
+        s.Duration(std::chrono::milliseconds(260));
         g_menu.plate.StartAnimation(L"Offset", s);
+        // The page that comes now keeps this thread busy. It does not wait for that.
+        if (auto soon = c.try_as<wuc::ICompositor5>()) {
+            soon.RequestCommitAsync();
+        }
     } else {
         g_menu.plate.StopAnimation(L"Offset");
         g_menu.plate.Offset(to);
     }
 }
-static void TryMovePlate() {
+static void TryMovePlate(FrameworkElement const& now) {
     try {
-        MovePlate();
+        MovePlate(now);
     } catch (...) {
         Wh_Log(L"Error %08X", winrt::to_hresult());
     }
@@ -8028,6 +8053,21 @@ static void TryMovePlate() {
 
 // The icon grows a little under the pointer and gives way when pressed.
 static void Lively(FrameworkElement const& item) {
+    // It is chosen before Settings hears of that and builds the page.
+    if (item.try_as<muxc::NavigationViewItemBase>()) {
+        auto is = muxc::NavigationViewItemBase::IsSelectedProperty();
+        auto token = item.RegisterPropertyChangedCallback(
+            is, [](DependencyObject const& sender, DependencyProperty const& is) {
+                if (winrt::unbox_value_or<bool>(sender.GetValue(is), false)) {
+                    TryMovePlate(sender.try_as<FrameworkElement>());
+                }
+            });
+        g_menu.undo.push_back([weak = winrt::make_weak(item), is, token] {
+            if (auto item = weak.get()) {
+                item.UnregisterPropertyChangedCallback(is, token);
+            }
+        });
+    }
     auto to = [weak = winrt::make_weak(item)](float s) {
         try {
             auto item = weak.get();
@@ -8048,8 +8088,20 @@ static void Lively(FrameworkElement const& item) {
         }
     };
     using Input::PointerEventHandler;
-    auto on = [&](RoutedEvent const& event, float s) {
-        auto handler = winrt::box_value(PointerEventHandler([to, s](auto&&, auto&&) { to(s); }));
+    // `press`: 1 when it begins, -1 when it is over.
+    auto on = [&](RoutedEvent const& event, float s, int press = 0) {
+        auto handler = winrt::box_value(PointerEventHandler(
+            [to, s, press, weak = winrt::make_weak(item)](auto&&, auto&&) {
+                to(s);
+                if (press > 0) {
+                    g_menu.pressed = weak;
+                    TryMovePlate();
+                } else if (press < 0 && g_menu.pressed.get()) {
+                    // To where it was, if it has not become the chosen one.
+                    g_menu.pressed = nullptr;
+                    TryMovePlate();
+                }
+            }));
         item.AddHandler(event, handler, true);
         g_menu.undo.push_back([weak = winrt::make_weak(item), event, handler, to] {
             if (auto item = weak.get()) {
@@ -8059,13 +8111,60 @@ static void Lively(FrameworkElement const& item) {
         });
     };
     on(UIElement::PointerEnteredEvent(), 1.16f);
-    on(UIElement::PointerPressedEvent(), 0.84f);
-    on(UIElement::PointerReleasedEvent(), 1.16f);
-    on(UIElement::PointerExitedEvent(), 1);
-    on(UIElement::PointerCanceledEvent(), 1);
-    on(UIElement::PointerCaptureLostEvent(), 1);
+    // The page is built when the button is let go, and nothing else happens then.
+    // What moves has to be on its way before that.
+    on(UIElement::PointerPressedEvent(), 0.84f, 1);
+    on(UIElement::PointerReleasedEvent(), 1.16f, -1);
+    on(UIElement::PointerExitedEvent(), 1, -1);
+    on(UIElement::PointerCanceledEvent(), 1, -1);
+    on(UIElement::PointerCaptureLostEvent(), 1, -1);
 }
 
+// The brushes Windows paints its main buttons and links with. Everything that has
+// one shares it, so its colour is changed, not the brush.
+static void Recolour(ResourceDictionary const& from, int depth = 0) {
+    static constexpr struct {
+        PCWSTR brush;
+        PCWSTR setting;
+    } brushes[] = {
+        {L"AccentFillColorDefaultBrush", L"accent"},
+        {L"AccentFillColorSecondaryBrush", L"accent"},
+        {L"AccentFillColorTertiaryBrush", L"accent"},
+        {L"AccentTextFillColorPrimaryBrush", L"accent"},
+        {L"AccentTextFillColorSecondaryBrush", L"accent"},
+        {L"AccentTextFillColorTertiaryBrush", L"accent"},
+        {L"SystemFillColorAttentionBrush", L"accent"},
+        {L"TextOnAccentFillColorPrimaryBrush", L"on"},
+        {L"TextOnAccentFillColorSecondaryBrush", L"on"},
+    };
+    for (auto const& [name, setting] : brushes) {
+        unsigned v = 0;
+        auto key = winrt::box_value(name);
+        if (swscanf_s(Wh_GetStringSetting(setting), L"#%x", &v) != 1) {
+            continue;
+        }
+        winrt::Windows::UI::Color to{255, BYTE(v >> 16), BYTE(v >> 8), BYTE(v)};
+        for (auto const& [theme, of] : from.ThemeDictionaries()) {
+            auto dict = of.try_as<ResourceDictionary>();
+            auto theirs = winrt::unbox_value_or<winrt::hstring>(theme, L"");
+            if (!dict || theirs == L"HighContrast" || !dict.HasKey(key)) {
+                continue;
+            }
+            auto brush = dict.TryLookup(key).try_as<Media::SolidColorBrush>();
+            if (!brush || brush.Color() == to) {
+                continue;
+            }
+            Wh_Log(L"Recolouring %s of %s", name, theirs.c_str());
+            g_menu.undo.push_back([brush, was = brush.Color()] { brush.Color(was); });
+            brush.Color(to);
+        }
+    }
+    if (depth < 6) {
+        for (auto const& more : from.MergedDictionaries()) {
+            Recolour(more, depth + 1);
+        }
+    }
+}
 void MenuSeen(FrameworkElement element, PCWSTR type) {
     if (_wcsicmp(type, L"SystemSettings.View.SettingsNavigationViewItem") == 0) {
         Lively(element);
@@ -8080,6 +8179,14 @@ void MenuSeen(FrameworkElement element, PCWSTR type) {
     }
     g_menu.nav = nav;
     g_menu.host = nullptr;
+    if (!std::exchange(g_menu.coloured, true)) {
+        try {
+            Recolour(Application::Current().Resources());
+        } catch (...) {
+            Wh_Log(L"Error %08X", winrt::to_hresult());
+        }
+    }
+    Follow();
     auto chosen = nav.SelectionChanged([](auto&&, auto&&) { TryMovePlate(); });
     auto laid = nav.LayoutUpdated([](auto&&, auto&&) { TryMovePlate(); });
     auto ready = [] {
@@ -8101,6 +8208,9 @@ void MenuSeen(FrameworkElement element, PCWSTR type) {
 
 void StopMenu() {
     auto menu = std::exchange(g_menu, {});
+    if (menu.frames) {
+        Media::CompositionTarget::Rendering(menu.frames);
+    }
     for (auto const& undo : menu.undo) {
         try {
             undo();

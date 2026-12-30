@@ -364,6 +364,7 @@ fn rows(l: &mut List, p: Page) {
             if st.look_before {
                 l.button(tr("My look from before"), tr("As it was before you used a code"), tr("Restore"), Act::LookBack);
             }
+            setups(l, st);
             l.section(tr("Style"));
             styles(l);
             if let Some(q) = l.row(tr("Corners"), tr("Drag from square to round"), 290.0) {
@@ -649,6 +650,7 @@ fn rows(l: &mut List, p: Page) {
                 l.button(tr("The usual keys"), tr("Undoes every change above"), tr("Restore"), Act::Set(Rc::new(|c| c.keys = Keys::default())));
             }
             l.note(tr("Click one and press the keys you want. Esc leaves it as it is."));
+            corners(l, st);
             l.section(tr("Other shortcuts"));
             for (k, t) in [
                 ("Win", tr("Start and search")),
@@ -1102,6 +1104,12 @@ fn gadgets(l: &mut List, st: &State) {
     if w.has(Gadget::Computer) {
         rings(l);
     }
+    if w.has(Gadget::World) {
+        cities(l, st);
+    }
+    if w.has(Gadget::Photo) {
+        photos(l, st);
+    }
     l.section(tr("Add a widget"));
     if w.list.len() >= Widgets::MOST {
         return l.note(tr("There is no room for more."));
@@ -1117,6 +1125,9 @@ fn gadgets(l: &mut List, st: &State) {
             Gadget::Limits => tr("How much of your AI accounts is left"),
             Gadget::Screen => tr("How long you were here today, and with what"),
             Gadget::Sound => tr("The volume, what it plays through, and silence"),
+            Gadget::World => tr("What time it is in other cities, light by day and dark by night"),
+            Gadget::Focus => tr("Time to work without a break, with a ring that runs out"),
+            Gadget::Photo => tr("Your own pictures, one after the other"),
         };
         let wide: Vec<f32> = Extent::ALL.iter().map(|e| l.ui.p.measure(size_name(*e), 13.0, 600) + 26.0).collect();
         let all = wide.iter().sum::<f32>() + 12.0;
@@ -1131,6 +1142,194 @@ fn gadgets(l: &mut List, st: &State) {
             let r = q.cut_left(wide);
             q.cut_left(6.0);
             l.ui.button(r.center(r.w, 32.0), None, size_name(*e), Kind::Normal, Act::Set(add)).detail = format!("{}, {}", tr("Add"), name(*k));
+        }
+    }
+}
+
+/// Choices beside each other in as many lines as they need: the name, whether it is on, and what a click does.
+fn chips(l: &mut List, title: &str, sub: &str, cols: usize, all: Vec<(String, bool, bool, Act)>) {
+    if !l.fits(title, &format!("{sub} {}", all.iter().map(|n| n.0.as_str()).collect::<Vec<_>>().join(" "))) {
+        return;
+    }
+    let lines = all.len().div_ceil(cols) as f32;
+    let r = l.a.cut_top(60.0 + 40.0 * lines).inset(0.0, 3.0);
+    if l.dry {
+        return;
+    }
+    let c = l.ui.c;
+    l.ui.p.fill(r, ROW_RADIUS, c.card);
+    let q = r.inset(ROW_PAD, 0.0);
+    l.ui.text(title, rect(q.x, q.y + 9.0, q.w, 20.0), 13.5, 400, c.text);
+    l.ui.text(sub, rect(q.x, q.y + 29.0, q.w, 18.0), 12.0, 400, c.faint);
+    let w = (q.w - 8.0 * (cols - 1) as f32) / cols as f32;
+    for (i, (name, on, one, act)) in all.into_iter().enumerate() {
+        let at = rect(q.x + (i % cols) as f32 * (w + 8.0), q.y + 54.0 + (i / cols) as f32 * 40.0, w, 32.0);
+        let s = l.ui.button(at, None, &name, if on { Kind::Primary } else { Kind::Normal }, act);
+        s.role = if one { Role::Radio(on) } else { Role::Toggle(on) };
+        s.detail = title.into();
+    }
+}
+fn cities(l: &mut List, st: &State) {
+    use styled_core::cities;
+    l.section(tr("World clocks"));
+    let now = &st.cfg.widgets.cities;
+    let all = cities::ALL.iter().map(|c| (tr(c.0).to_string(), now.iter().any(|n| n == c.0), false, Act::Set(Rc::new(move |x: &mut Config| cities::toggle(&mut x.widgets.cities, c.0))))).collect();
+    chips(l, tr("Cities"), tr("Up to six. The small one shows two of them, the medium one four"), 5, all);
+}
+fn photos(l: &mut List, st: &State) {
+    let w = &st.cfg.widgets;
+    l.section(tr("Photos"));
+    l.button(tr("Pictures to show"), tr("They stay where they are and are only shown. Widgets of different sizes show different ones"), tr("Add a picture"), Act::AddPhoto);
+    l.pick(tr("The next one after"), tr("A click on the widget shows it at once"), picks!(w.photo_minutes, widgets.photo_minutes; "1 min" => 1, "10 min" => 10, "1 h" => 60, tr("Never") => 0));
+    if l.words.is_empty() {
+        for row in w.photos.chunks(4) {
+            for (p, r) in row.iter().zip(l.a.cut_top(104.0).columns(4, 10.0)) {
+                if l.dry {
+                    continue;
+                }
+                let r = rect(r.x, r.y + 4.0, r.w, 96.0);
+                match st.icon(&format!("{}{p}", crate::icons::PHOTO)) {
+                    Some(b) => l.ui.p.image(&b, r, ROW_RADIUS, 1.0),
+                    None => l.ui.p.fill(r, ROW_RADIUS, l.ui.c.card),
+                }
+                let x = rect(r.right() - 32.0, r.y + 6.0, 26.0, 26.0);
+                l.ui.p.circle(x.cx(), x.cy(), 13.0, styled_core::color::Color::BLACK.alpha(0.55));
+                l.ui.p.icon(g::CLOSE, x, 10.0, styled_core::color::Color::WHITE);
+                let gone = p.clone();
+                l.ui.spot(x, tr("Remove"), 13.0, Act::Set(Rc::new(move |c| c.widgets.photos.retain(|p| *p != gone)))).detail = styled_platform::util::file_stem(p);
+            }
+        }
+    }
+}
+
+fn corner_name(c: styled_core::config::Corner) -> &'static str {
+    use styled_core::config::Corner::*;
+    match c {
+        Nothing => tr("Nothing"),
+        Search => tr("Search"),
+        Start => tr("Start"),
+        Quick => tr("Quick settings"),
+        Notifications => tr("Notifications"),
+        Clips => tr("Clipboard"),
+        Desktop => tr("Show desktop"),
+        Windows => tr("All open windows"),
+        Lock => tr("Lock"),
+    }
+}
+/// A small screen with its corners: first which one, then what it does.
+fn corners(l: &mut List, st: &State) {
+    use styled_core::config::Corner;
+    l.section(tr("Hot corners"));
+    let names = [tr("Top left"), tr("Top right"), tr("Bottom left"), tr("Bottom right")];
+    let at = st.cfg.corners.at;
+    if l.words.is_empty() {
+        let r = l.a.cut_top(176.0).inset(0.0, 3.0);
+        if !l.dry {
+            let c = l.ui.c;
+            l.ui.p.fill(r, ROW_RADIUS, c.card);
+            let s = r.center(208.0, 124.0);
+            l.ui.p.fill(s, 12.0, c.track);
+            l.ui.p.stroke(s, 12.0, 1.0, c.line);
+            l.ui.p.fill(rect(s.cx() - 34.0, s.bottom() - 15.0, 68.0, 8.0), 4.0, c.raised);
+            for (i, name) in names.iter().enumerate() {
+                let (left, top) = (i % 2 == 0, i < 2);
+                let (x, y) = (if left { s.x } else { s.right() }, if top { s.y } else { s.bottom() });
+                let (on, here) = (at[i] != Corner::Nothing, st.corner == i);
+                l.ui.p.circle(x, y, 9.0, if on { c.accent } else { c.raised });
+                l.ui.p.arc(x, y, if here { 12.5 } else { 9.0 }, if here { 2.0 } else { 1.0 }, 0.0, 1.0, if here { c.text } else { c.line });
+                let w = (r.w - s.w) / 2.0 - ROW_PAD - 22.0;
+                let q = rect(if left { r.x + ROW_PAD } else { s.right() + 22.0 }, y - 21.0, w, 42.0);
+                let say = |ui: &mut Ui, s: &str, q: Rect, size, weight, col| if left { ui.right(s, q, size, weight, col) } else { ui.text(s, q, size, weight, col) };
+                say(l.ui, name, rect(q.x, q.y + 3.0, q.w, 18.0), 12.0, 400, c.dim);
+                say(l.ui, corner_name(at[i]), rect(q.x, q.y + 20.0, q.w, 19.0), 13.5, 600, if on { c.text } else { c.faint });
+                let hit = if left { rect(q.x, q.y, q.w + 34.0, q.h) } else { rect(q.x - 34.0, q.y, q.w + 34.0, q.h) };
+                let s = l.ui.spot(hit, name, 12.0, Act::PickCorner(i));
+                (s.role, s.detail) = (Role::Radio(here), corner_name(at[i]).into());
+            }
+        }
+    }
+    let i = st.corner.min(3);
+    let all = Corner::ALL.iter().map(|k| (corner_name(*k).to_string(), at[i] == *k, true, Act::Set(Rc::new(move |c: &mut Config| c.corners.at[i] = *k)))).collect();
+    chips(l, names[i], tr("Push the pointer into this corner and hold it there for a moment"), 3, all);
+    l.note(tr("Nothing happens while a game or a film fills the screen, while a mouse button is down, or where another screen begins."));
+}
+
+/// Whole looks: ours, and those of the user.
+fn setups(l: &mut List, st: &State) {
+    use styled_core::setups::READY;
+    let own = &st.cfg.setups.list;
+    l.section(tr("Setups"));
+    let ready: Vec<Tile> = READY.iter().enumerate().map(|(i, r)| Tile { name: tr(r.name), wall: (!r.wall.is_empty()).then(|| format!("{}{}", crate::icons::SCENE, r.wall)), finish: r.finish, dark: r.dark, act: Act::ReadySetup(i), gone: None }).collect();
+    tiles(l, st, &ready);
+    let mine: Vec<Tile> = own
+        .iter()
+        .map(|s| {
+            let look = styled_core::share::read(&s.look).ok();
+            let mut c = Config::default();
+            if let Some(k) = &look {
+                k.put(&mut c);
+            }
+            let file = if s.file.is_empty() { &s.desk } else { &s.file };
+            let wall = look.and_then(|k| k.wall).map(|w| format!("{}{}", crate::icons::SCENE, w.0)).or((!file.is_empty()).then(|| format!("{}{file}", crate::icons::OWN)));
+            let name = s.name.clone();
+            let gone = Act::Set(Rc::new(move |c: &mut Config| c.setups.list.retain(|s| s.name != name)));
+            Tile { name: &s.name, wall, finish: c.look.finish, dark: c.look.theme != Theme::Light, act: Act::Setup(s.name.clone()), gone: Some(gone) }
+        })
+        .collect();
+    tiles(l, st, &mine);
+    l.field(tr("Name"), tr("For your own; without one it gets a number"), Field::Setup, tr("My setup"));
+    l.button(tr("Save it as it is now"), tr("Wallpaper, colours, bars, widgets and everything else about the look"), tr("Save"), Act::KeepSetup);
+}
+struct Tile<'t> {
+    name: &'t str,
+    /// The key of its wallpaper; without one that stays as it is.
+    wall: Option<String>,
+    finish: Finish,
+    dark: bool,
+    act: Act,
+    gone: Option<Act>,
+}
+fn tiles(l: &mut List, st: &State, all: &[Tile]) {
+    if !l.words.is_empty() {
+        return;
+    }
+    const HIGH: f32 = 134.0;
+    for row in all.chunks(3) {
+        for (t, r) in row.iter().zip(l.a.cut_top(HIGH).columns(3, 10.0)) {
+            if l.dry {
+                continue;
+            }
+            let c = l.ui.c;
+            let p = rect(r.x, r.y + 4.0, r.w, HIGH - 32.0);
+            // One without a wallpaper leaves the one that is there.
+            let w = &st.cfg.wall;
+            let there = match (w.own(), w.picture.as_str()) {
+                (Some(f), _) => Some(format!("{}{f}", crate::icons::OWN)),
+                (_, "") => None,
+                (_, s) => Some(format!("{}{s}", crate::icons::SCENE)),
+            };
+            match t.wall.as_ref().or(there.as_ref()).and_then(|w| st.icon(w)) {
+                Some(b) => l.ui.p.image(&b, p, ROW_RADIUS, 1.0),
+                None => l.ui.p.fill(p, ROW_RADIUS, c.track),
+            }
+            // A small bar in its colours, so that it can be told what it is like.
+            let look = Palette::new(t.dark, t.finish.own().unwrap_or(st.accent), 0.7).finish(t.finish);
+            let b = rect(p.cx() - 46.0, p.bottom() - 25.0, 92.0, 17.0);
+            l.ui.p.fill(b, 8.5, look.solid.alpha(0.55));
+            l.ui.p.fill_gradient(b, 8.5, &look.stops(), false);
+            let (edge, slant) = look.edge();
+            l.ui.p.edge(b, 8.5, &edge, slant);
+            for i in 0..5 {
+                l.ui.p.circle(b.x + 14.0 + i as f32 * 16.0, b.cy(), 4.0, if i == 0 { look.accent } else { look.dim });
+            }
+            l.ui.center(t.name, rect(r.x, p.bottom() + 3.0, r.w, 20.0), 12.5, 400, c.text);
+            l.ui.spot(p, t.name, ROW_RADIUS, t.act.clone()).detail = tr("Setups").into();
+            if let Some(gone) = &t.gone {
+                let x = rect(p.right() - 32.0, p.y + 6.0, 26.0, 26.0);
+                l.ui.p.circle(x.cx(), x.cy(), 13.0, styled_core::color::Color::BLACK.alpha(0.55));
+                l.ui.p.icon(g::CLOSE, x, 10.0, styled_core::color::Color::WHITE);
+                l.ui.spot(x, tr("Remove"), 13.0, gone.clone()).detail = t.name.into();
+            }
         }
     }
 }
@@ -1287,6 +1486,7 @@ fn finish_name(f: Finish) -> &'static str {
         Finish::FluentGlass => "Fluent Glass",
         Finish::LiquidGlass => "Liquid Glass",
         Finish::IosGlass => "iOS Glass",
+        Finish::Flipside => "Flipside",
         Finish::Frosted => tr("Frosted"),
         Finish::Mica => "Mica",
         Finish::Neon => "Neon",

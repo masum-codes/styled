@@ -148,14 +148,16 @@ pub enum Finish {
     Terminal,
     Minimal,
     Contrast,
+    Flipside,
 }
 
 impl Finish {
-    pub const ALL: [Finish; 15] = [
+    pub const ALL: [Finish; 16] = [
         Finish::Smooth,
         Finish::FluentGlass,
         Finish::LiquidGlass,
         Finish::IosGlass,
+        Finish::Flipside,
         Finish::Frosted,
         Finish::Mica,
         Finish::Neon,
@@ -344,6 +346,18 @@ impl Palette {
                 if d {
                     (self.good, self.warn, self.bad) = (rgb(0x30d158), rgb(0xffb340), rgb(0xff6961));
                 }
+            }
+            // That of Flipside (MIT): thin neutral glass, cool in the dark, whose edge is lit above and below.
+            Finish::Flipside => {
+                let base = if d { Color { r: 0.12, g: 0.13, b: 0.15, a: 1.0 } } else { Color { r: 0.97, g: 0.97, b: 0.98, a: 1.0 } };
+                self.tint = (base.alpha(top * by(0.70, 0.74)), base.alpha(low * by(0.72, 0.76)));
+                (self.sheen, self.saturation) = (by(0.02, 0.06), 1.25);
+                (self.rim, self.rim_low) = (Color::WHITE.alpha(by(0.42, 0.95)), Color::WHITE.alpha(by(0.30, 0.7)));
+                self.card = if d { Color::WHITE.alpha(0.07) } else { Color::WHITE.alpha(0.42) };
+                (self.track, self.glow) = (ink.alpha(by(0.10, 0.07)), ink.alpha(by(0.07, 0.05)));
+                self.raised = if d { Color::WHITE.alpha(0.18) } else { Color::WHITE.alpha(0.9) };
+                (self.dim, self.line) = (ink.alpha(by(0.62, 0.58)), ink.alpha(by(0.15, 0.12)));
+                self.shadow = Color::BLACK.alpha(by(0.5, 0.3));
             }
             // Milky: what is behind loses its colour.
             Finish::Frosted => {

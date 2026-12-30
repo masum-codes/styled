@@ -587,18 +587,26 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let n = tasks.len().min(ctx.apps);
     for t in &tasks[..n] {
         f.add(SLOT, |ui, r| {
-            let name = st.app_name(&t.id);
+            let folder = st.folder(&t.id).is_some();
+            let name = if folder { st.folder_name(&t.id) } else { st.app_name(&t.id) };
             let on = t.windows.contains(&st.active);
             let alert = st.alert(t);
             let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows", ["okno", "okna", "okien"])) };
-            let s = ui.spot(r.center(38.0, 34.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
-            s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
+            let s = ui.spot(r.center(38.0, 34.0), &format!("{name}{open}"), 11.0, if folder { Act::Toggle(What::Folder(t.id.clone())) } else { Act::App(t.id.clone()) });
+            s.alt = Act::Open(What::Menu(if folder { Menu::Folder(t.id.clone()) } else { Menu::App(t.id.clone()) }));
             s.tip = st.cfg.bar.labels.then(|| name.clone());
             s.drag = Some(t.id.clone());
             s.pic = s.drag.clone();
             let icon = rect(r.cx() - icon / 2.0, r.cy() - icon / 2.0 - 1.0, icon, icon);
             let key = st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id);
+            // Something held over it for a moment goes in with it.
+            if st.into.as_ref() == Some(&t.id) {
+                let r = r.center(38.0, 38.0);
+                ui.p.fill(r, 12.0, c.accent.alpha(0.3));
+                ui.p.stroke(r, 12.0, 1.6, c.accent);
+            }
             let draw = match ui.st.icon(key) {
+                _ if folder => Drawn::Folder(st.in_folder(&t.id, ctx.monitor).iter().take(4).filter_map(|t| st.icon(st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id))).collect()),
                 Some(b) => Drawn::Icon(b, 1.0),
                 None => Drawn::Letter(name),
             };

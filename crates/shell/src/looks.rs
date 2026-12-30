@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use styled_core::config::{Animate, Theme};
 use styled_core::edit::TextBox;
 use styled_core::i18n::tr;
-use styled_core::{scene, share, store};
+use styled_core::{scene, setups, share, store};
 use styled_platform::image::{self, Pixels};
 use styled_platform::{clipboard, util, wallpaper};
 
@@ -132,9 +132,66 @@ impl App {
             Err(share::Why::Newer) => self.say(tr("This look is from a newer Styled"), tr("Update Styled to use it")),
         }
     }
-    fn look_take(&mut self, s: share::Shared) {
+    /// Keep how it is now, before something else is put on. `then` runs, and what came of it is remembered.
+    fn swap_look(&mut self, wall: bool, put: impl FnOnce(&mut App)) {
+        let mut b = self.look_now();
+        b.wall |= wall;
+        put(self);
+        b.then = share::write(&self.st.cfg, None, None);
+        b.save();
+        self.st.look_before = true;
+        self.dirty |= topic::VIEW;
+    }
+    pub fn setup_ready(&mut self, i: usize) {
+        let Some(r) = setups::READY.get(i) else { return };
+        self.swap_look(!r.wall.is_empty(), |a| a.set(|c| r.put(c)));
+        self.say(tr("The setup is on"), tr("What you had can be put back in the settings, under Appearance"));
+    }
+    pub fn setup_own(&mut self, name: &str) {
+        let Some(s) = self.st.cfg.setups.list.iter().find(|s| s.name == name).cloned() else { return };
+        let Ok(look) = share::read(&s.look) else { return };
+        // Of a picture that is gone everything else is left.
+        let there = |f: &str| std::path::Path::new(f).is_file();
+        self.swap_look(true, |a| {
+            a.look_put(&look);
+            if let Some((name, moves)) = look.wall {
+                a.set(|c| (c.wall.picture, c.wall.moves, c.wall.sound) = (name, moves, look.sound.unwrap_or(c.wall.sound)));
+            } else if there(&s.file) {
+                a.set(|c| (c.wall.picture, c.wall.file) = (styled_core::config::Wall::OWN.into(), s.file));
+            } else if there(&s.desk) {
+                a.own_picture(s.desk);
+            }
+        });
+        self.say(tr("The setup is on"), tr("What you had can be put back in the settings, under Appearance"));
+    }
+    /// Everything as it is now, under the name that was typed.
+    pub fn setup_keep(&mut self) {
+        let c = &self.st.cfg;
+        let typed: String = self.st.draft(Field::Setup).trim().chars().take(40).collect();
+        let name = if typed.is_empty() { c.setups.free(tr("My setup")) } else { typed };
+        if c.setups.list.len() >= setups::Setups::MOST && !c.setups.list.iter().any(|s| s.name == name) {
+            return self.say(tr("There is no room for more."), "");
+        }
+        let mut s = setups::Setup { name: name.clone(), look: share::write(c, None, None), file: c.wall.own().unwrap_or_default().into(), ..Default::default() };
+        if c.wall.picture.is_empty() {
+            s.desk = util::monitors().first().and_then(before).unwrap_or_default();
+            // That one is written over by the next.
+            if s.desk.ends_with("before.jpg") {
+                let n = s.look.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(b as u64));
+                let to = folder().join(format!("setup-{n:016x}.jpg"));
+                let _ = std::fs::create_dir_all(folder());
+                s.desk = if std::fs::copy(&s.desk, &to).is_ok() { to.to_string_lossy().into_owned() } else { String::new() };
+            }
+        }
+        self.st.drafts.remove(&Field::Setup);
+        self.set_field(None);
+        self.set(|c| c.setups.keep(s));
+        self.say(tr("The setup is saved"), &name);
+    }
+    /// How it is now, or how it was before the last look that is still on.
+    fn look_now(&self) -> Before {
         let (now, w) = (share::write(&self.st.cfg, None, None), self.st.cfg.wall.clone());
-        let mut b = Before::load().filter(|b| b.then == now).unwrap_or_else(|| {
+        Before::load().filter(|b| b.then == now).unwrap_or_else(|| {
             let mut file = util::monitors().first().and_then(before).unwrap_or_default();
             // That one is written over by the next.
             if file.ends_with("before.jpg") {
@@ -145,7 +202,10 @@ impl App {
                 }
             }
             Before { look: now, ours: w.picture, moves: w.moves, sound: Some(w.sound), was: w.before, file, ..Default::default() }
-        });
+        })
+    }
+    fn look_take(&mut self, s: share::Shared) {
+        let mut b = self.look_now();
         b.wall |= s.wall.is_some() || s.picture.is_some();
         self.look_put(&s);
         if let Some((name, moves)) = s.wall {

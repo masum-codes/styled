@@ -25,6 +25,9 @@ pub fn name(k: Gadget) -> &'static str {
         Gadget::Limits => tr("AI limits"),
         Gadget::Screen => tr("Screen time"),
         Gadget::Sound => tr("Sound"),
+        Gadget::World => tr("World clocks"),
+        Gadget::Focus => tr("Focus timer"),
+        Gadget::Photo => tr("Photos"),
     }
 }
 pub fn size_name(e: Extent) -> &'static str {
@@ -53,6 +56,10 @@ pub fn draw(ui: &mut Ui, k: Gadget, e: Extent) {
         Gadget::Limits => Act::Toggle(What::Widget(Island::Ai)),
         Gadget::Screen => Act::Toggle(What::Widget(Island::ScreenTime)),
         Gadget::Sound => Act::Toggle(What::Quick(Quick::Sound)),
+        Gadget::World => Act::Toggle(What::Home),
+        Gadget::Focus => Act::Toggle(What::Home),
+        Gadget::Photo if st.cfg.widgets.photos.is_empty() => Act::AddPhoto,
+        Gadget::Photo => Act::NextPhoto,
     };
     ui.spot(all, name(k), 0.0, more).glow = None;
     let a = all.inset(PAD, PAD);
@@ -66,6 +73,223 @@ pub fn draw(ui: &mut Ui, k: Gadget, e: Extent) {
         Gadget::Limits => limits(ui, a, e),
         Gadget::Screen => screen(ui, a, e),
         Gadget::Sound => sound(ui, a, e),
+        Gadget::World => world(ui, a, e),
+        Gadget::Focus => focus(ui, a, e),
+        Gadget::Photo => photo(ui, all, e),
+    }
+}
+
+/// One city: what time it is there, and how far that is from here, in whole days and in seconds.
+struct There<'a> {
+    city: &'a str,
+    now: i64,
+    days: i64,
+    ahead: i64,
+}
+fn elsewhere(st: &State) -> Vec<There<'_>> {
+    use styled_platform::{tz, util};
+    let utc = util::now();
+    let here = (util::local_now() - utc + 30).div_euclid(60) * 60;
+    let find = |city: &'_ String| Some((styled_core::cities::zone(city)?, tz::ahead(styled_core::cities::zone(city)?, utc)?));
+    st.cfg
+        .widgets
+        .cities
+        .iter()
+        .filter_map(|city| {
+            let ahead = find(city)?.1 - here;
+            let now = st.now + ahead;
+            Some(There { city, now, days: now.div_euclid(86400) - st.now.div_euclid(86400), ahead })
+        })
+        .collect()
+}
+fn day_there(t: &There) -> String {
+    let day = match t.days {
+        0 => tr("Today"),
+        d if d > 0 => tr("Tomorrow"),
+        _ => tr("Yesterday"),
+    };
+    let m = t.ahead / 60;
+    match (m, m % 60) {
+        (0, _) => day.into(),
+        (_, 0) => format!("{day}, {:+} h", m / 60),
+        _ => format!("{day}, {}{}:{:02} h", if m < 0 { '-' } else { '+' }, m.abs() / 60, m.abs() % 60),
+    }
+}
+/// A small clock: light by day and dark by night, so that it can be seen who is asleep.
+fn little(ui: &Ui, x: f32, y: f32, r: f32, now: i64) {
+    let day = (6..19).contains(&(now.rem_euclid(86400) / 3600));
+    let (ground, ink) = if day { (styled_core::color::rgb(0xF4F4F6), styled_core::color::rgb(0x1A1A1E)) } else { (styled_core::color::rgb(0x23242B), styled_core::color::rgb(0xF2F2F5)) };
+    ui.p.circle(x, y, r, ground);
+    ui.p.arc(x, y, r - 0.5, 1.0, 0.0, 1.0, ink.alpha(0.16));
+    let at = |turn: f32, far: f32| {
+        let (s, k) = (turn * std::f32::consts::TAU).sin_cos();
+        (x + s * far, y - k * far)
+    };
+    for i in 0..12 {
+        let t = i as f32 / 12.0;
+        ui.p.line(at(t, r * 0.88), at(t, r * if i % 3 == 0 { 0.74 } else { 0.8 }), (r * 0.045).max(1.0), ink.alpha(if i % 3 == 0 { 0.75 } else { 0.35 }));
+    }
+    let s = now.rem_euclid(86400) as f32;
+    for (turn, far, wide) in [(s / 43200.0, 0.46, 0.105), ((s / 3600.0).fract(), 0.7, 0.08)] {
+        let wide = (r * wide).max(1.8);
+        let to = at(turn, far * r);
+        ui.p.line((x, y), to, wide, ink);
+        ui.p.circle(to.0, to.1, wide / 2.0, ink);
+    }
+    ui.p.circle(x, y, (r * 0.09).max(2.2), ui.c.accent);
+}
+fn world(ui: &mut Ui, mut a: Rect, e: Extent) {
+    let (st, c) = (ui.st, ui.c);
+    let all = elsewhere(st);
+    if all.is_empty() {
+        return nothing(ui, a, g::GLOBE, tr("Choose cities in the settings"));
+    }
+    let time = |t: &There| clock(minutes(t.now), st.h24());
+    match e {
+        // Two of them, one below the other.
+        Extent::Small => {
+            let n = all.len().min(2);
+            let h = a.h / n as f32;
+            for t in &all[..n] {
+                let r = a.cut_top(h);
+                let d = 44.0;
+                little(ui, r.x + d / 2.0, r.cy(), d / 2.0, t.now);
+                let q = rect(r.x + d + 9.0, r.y, r.w - d - 9.0, r.h);
+                let size = fit(ui, tr_city(t.city), q.w, 12.5, 600);
+                ui.text(tr_city(t.city), rect(q.x, q.cy() - 19.0, q.w, 18.0), size, 600, c.text);
+                ui.text(&time(t), rect(q.x, q.cy(), q.w, 18.0), 13.0, 400, c.dim);
+            }
+        }
+        Extent::Medium => {
+            let n = all.len().min(4);
+            for (t, r) in all.iter().zip(a.columns(n, 6.0)) {
+                let d = (r.w - 4.0).min(66.0);
+                little(ui, r.cx(), r.y + 3.0 + d / 2.0, d / 2.0, t.now);
+                let y = r.y + d + 9.0;
+                let size = fit(ui, tr_city(t.city), r.w, 12.5, 600);
+                ui.center(tr_city(t.city), rect(r.x, y, r.w, 18.0), size, 600, c.text);
+                ui.center(&time(t), rect(r.x, y + 17.0, r.w, 17.0), 12.5, 400, c.dim);
+            }
+        }
+        Extent::Large => {
+            let n = all.len();
+            let h = (a.h / n as f32).min(72.0);
+            a.cut_top((a.h - h * n as f32) / 2.0);
+            for (i, t) in all.iter().enumerate() {
+                let r = a.cut_top(h);
+                if i > 0 {
+                    ui.p.fill(rect(r.x + 58.0, r.y, r.w - 58.0, 1.0), 0.0, c.line);
+                }
+                let d = (h - 12.0).min(46.0);
+                little(ui, r.x + 23.0, r.cy(), d / 2.0, t.now);
+                ui.text(tr_city(t.city), rect(r.x + 58.0, r.cy() - 19.0, r.w - 150.0, 20.0), 14.0, 600, c.text);
+                ui.text(&day_there(t), rect(r.x + 58.0, r.cy() + 1.0, r.w - 150.0, 17.0), 12.0, 400, c.dim);
+                ui.right(&time(t), rect(r.right() - 110.0, r.y, 110.0, r.h), 22.0, 600, c.text);
+            }
+        }
+    }
+}
+/// What the city is called in the language of the interface.
+pub fn tr_city(s: &str) -> &str {
+    styled_core::cities::ALL.iter().find(|c| c.0 == s).map_or(s, |c| tr(c.0))
+}
+
+fn focus(ui: &mut Ui, mut a: Rect, e: Extent) {
+    let (st, c) = (ui.st, ui.c);
+    let mins = st.cfg.home.focus_minutes;
+    // How much is left, in words and as a share, and whether it stands still.
+    let (left, share, rests) = match &st.timer {
+        Some(t) => {
+            let l = t.left().as_secs_f32().ceil() as i64;
+            (countdown(l), l as f32 / t.total.max(1) as f32, t.paused.is_some())
+        }
+        None => (countdown(mins * 60), 1.0, false),
+    };
+    let on = st.timer.is_some();
+    let title = if st.pause { tr("Break") } else if st.timer.as_ref().is_none_or(|t| t.focus) { tr("Focus") } else { tr("Timer") };
+    let col = if st.pause { c.good } else { c.accent };
+    let ring = |ui: &Ui, x: f32, y: f32, r: f32, wide: f32| {
+        ui.p.ring(x, y, r - wide / 2.0, wide, if on { share } else { 0.0 }, if rests { col.alpha(0.5) } else { col }, c.track);
+    };
+    let go = if on { Act::TimerPause } else { Act::Focus };
+    let (sign, says) = match (on, rests) {
+        (false, _) => (g::PLAY, tr("Start")),
+        (_, true) => (g::PLAY, tr("Go on")),
+        _ => (g::PAUSE, tr("Pause")),
+    };
+    // The round buttons: begin or rest, and be done with it.
+    let keys = |ui: &mut Ui, x: f32, y: f32, d: f32| {
+        let k = rect(x, y, d, d);
+        ui.p.circle(k.cx(), k.cy(), d / 2.0, col);
+        ui.p.icon(sign, k, d * 0.38, c.on_accent);
+        ui.spot(k, says, d / 2.0, go.clone());
+        if on {
+            let k = rect(x + d + 8.0, y, d, d);
+            ui.p.circle(k.cx(), k.cy(), d / 2.0, c.track);
+            ui.p.icon(g::CLOSE, k, d * 0.32, c.text);
+            ui.spot(k, tr("Stop"), d / 2.0, Act::TimerStop);
+        }
+    };
+    let presets = |ui: &mut Ui, r: Rect| {
+        for (m, r) in [15i64, 25, 45, 60].into_iter().zip(r.columns(4, 6.0)) {
+            let on = m == mins;
+            ui.p.fill(r, r.h / 2.0, if on { col.alpha(0.24) } else { c.card });
+            ui.center(&m.to_string(), r, 12.5, 600, if on { c.text } else { c.dim });
+            let s = ui.spot(r, &format!("{m} min"), r.h / 2.0, Act::Set(std::rc::Rc::new(move |c| c.home.focus_minutes = m)));
+            s.role = Role::Radio(on);
+        }
+    };
+    match e {
+        Extent::Small => {
+            let r = a.h / 2.0;
+            ring(ui, a.cx(), a.cy(), r, 8.0);
+            ui.center(&left, rect(a.x, a.cy() - 30.0, a.w, 28.0), 22.0, 600, c.text);
+            let k = rect(a.cx() - 16.0, a.cy() + 3.0, 32.0, 32.0);
+            ui.p.icon(sign, k, 15.0, c.text);
+            ui.spot(k, says, 16.0, go);
+        }
+        Extent::Medium => {
+            let q = a.cut_left(a.h);
+            ring(ui, q.cx(), q.cy(), q.w / 2.0, 9.0);
+            ui.center(&left, q, 24.0, 600, c.text);
+            a.cut_left(18.0);
+            ui.text(title, rect(a.x, a.y + 2.0, a.w, 20.0), 14.5, 600, c.text);
+            let sub = if on { styled_core::date::span(st.timer.as_ref().map_or(0, |t| t.total)) } else { tr("How many minutes").into() };
+            ui.text(&sub, rect(a.x, a.y + 22.0, a.w, 17.0), 12.0, 400, c.dim);
+            if !on {
+                presets(ui, rect(a.x, a.y + 46.0, a.w, 28.0));
+            }
+            keys(ui, a.x, a.bottom() - 36.0, 36.0);
+        }
+        Extent::Large => {
+            ui.text(title, a.cut_top(22.0), 15.0, 600, c.text);
+            a.cut_top(8.0);
+            let q = a.cut_top(190.0);
+            ring(ui, q.cx(), q.cy(), 95.0, 12.0);
+            ui.center(&left, rect(q.x, q.cy() - 28.0, q.w, 50.0), 42.0, 600, c.text);
+            let foot = a.cut_bottom(44.0);
+            if on {
+                keys(ui, foot.cx() - 48.0, foot.y, 44.0);
+            } else {
+                keys(ui, foot.cx() - 22.0, foot.y, 44.0);
+                a.cut_bottom(10.0);
+                presets(ui, a.cut_bottom(30.0));
+            }
+        }
+    }
+}
+
+fn photo(ui: &mut Ui, all: Rect, e: Extent) {
+    let (st, c) = (ui.st, ui.c);
+    let v = &st.cfg.widgets.photos;
+    // Widgets of another size show another one.
+    let Some(p) = v.get((st.photo + e as usize) % v.len().max(1)) else {
+        return nothing(ui, all.inset(PAD, PAD), g::PICTURE, tr("Click to choose a picture"));
+    };
+    let q = super::radius(st, &What::Card(Gadget::Photo, e), all.h) / st.cfg.look.round().max(0.01);
+    match st.icon(&format!("{}{p}", crate::icons::PHOTO)) {
+        Some(b) => ui.p.image(&b, all, q, 1.0),
+        None => ui.p.icon(g::PICTURE, all, 26.0, c.faint),
     }
 }
 

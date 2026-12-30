@@ -402,6 +402,12 @@ pub fn raise(h: isize) {
 fn id_of(m: HMONITOR) -> isize {
     m.0 as isize
 }
+/// Everything out of the way, or back again, as Win+D does it.
+pub fn show_desktop() {
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+    use windows::Win32::UI::Shell::{IShellDispatch4, Shell};
+    let _ = unsafe { CoCreateInstance::<_, IShellDispatch4>(&Shell, None, CLSCTX_ALL).and_then(|s| s.ToggleDesktop()) };
+}
 pub fn minimize(h: isize) {
     unsafe {
         // A program that runs as administrator does not take this from us, but it does take the command of its own menu.
@@ -709,6 +715,9 @@ pub fn watch(post: Post<Change>) {
                 Change::Taskbar
             }
             _ => {
+                if ev == EVENT_SYSTEM_MINIMIZEEND {
+                    crate::still::returns(h.0 as isize);
+                }
                 if matches!(ev, EVENT_OBJECT_UNCLOAKED | EVENT_SYSTEM_MINIMIZEEND) {
                     crate::setstyle::seen(h.0 as isize, &class(h));
                 }
@@ -779,6 +788,7 @@ pub fn watch(post: Post<Change>) {
     }
     crate::util::thread("windows", move || unsafe {
         POST.set(Some(post));
+        crate::still::hears();
         for (a, b) in [
             (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
             (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
@@ -792,6 +802,7 @@ pub fn watch(post: Post<Change>) {
         follow(GetForegroundWindow());
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
+            crate::still::heard(&m);
             DispatchMessageW(&m);
         }
     });

@@ -59,6 +59,8 @@ pub enum Ev {
     Drop(isize, Vec<String>, Option<String>),
     /// The window with the settings: closed (`true`), or of another size or in another place.
     Frame(bool),
+    /// Windows moves the settings, or has let go of them.
+    Held(isize, bool),
     /// A screen reader or another tool wants something from the place with this number.
     Ask(isize, usize, crate::uia::Ask),
 }

@@ -28,7 +28,7 @@ administrator rights.
 Islands of glass for whatever you want to have in sight: apps, date and weather, memory, processor, disks, network, AI plan
 limits, GitHub activity, screen time, wallpaper, and the icons of apps in the background. Drag them to reorder them, or put the bar anywhere on the
 screen. Windows show live previews; dragging a preview moves the window. **Scroll over an app to change only its volume.** The bar can hide
-by itself, and works on every screen.
+by itself, and works on every screen. Hold one app over another for a moment to put both in a folder.
 
 ### The top bar
 
@@ -50,6 +50,7 @@ nothing to show, if you like.
 
 The Windows key opens Start; <kbd>Win</kbd>+<kbd>Space</kbd> opens a search in the middle of the screen, which can be dragged anywhere. Both find apps, games,
 files, sums, pages on the web, and the settings of Windows and of Styled. A few words have a meaning of their own: `timer 10`, `yt lo-fi`, `gh rust`.
+What you copied before is found too.
 
 ![Search and Start](docs/images/start.jpg)
 
@@ -70,14 +71,14 @@ A screenshot waits in the pill for a few seconds: drag it into a chat, or draw o
 
 ### Quick settings, volume, notifications
 
-Wi-Fi, Bluetooth, sound output, brightness of external monitors too, power mode, night light, a colour picker, and a **mixer with a volume for
+Wi-Fi, Bluetooth, sound output, brightness of external monitors too, power mode, night light, *Keep awake*, a colour picker, and a **mixer with a volume for
 every app**. Notifications come in the style of the rest, with a list, a badge in any colour, and *Do not disturb* in step with Windows.
 
 ![Quick settings, mixer and weather](docs/images/quick.jpg)
 
 ### Widgets on the desktop
 
-Clock, calendar, weather, music, sound, computer, to-dos and more, in three sizes, and all of them together can be made smaller or larger.
+Clock, world clocks, focus timer, calendar, weather, music, photos, sound, computer, to-dos and more, in three sizes, and all of them together can be made smaller or larger.
 The rings of the computer can have a colour each. They stay where they are until you choose *Allow dragging*.
 
 ![Widgets](docs/images/widgets.jpg)
@@ -101,7 +102,9 @@ which you add yourself in *Settings → Voice typing*.
 - **Right-click menus** of the desktop and of files in the same style.
 - **AI plan limits** of Claude, Codex, Antigravity and [anything else](#limits-from-anywhere), one small ring each.
 - **Settings app of Windows** in the colours, glass and corners of Styled, with a side menu that moves smoothly, if you leave that switch on.
-- **Looks**: fifteen styles of glass, six of them with colours of their own, light and dark, accent, colour of the icon, corners, transparency, fonts, sizes.
+- **Looks**: sixteen styles of glass, six of them with colours of their own, light and dark, accent, colour of the icon, corners, transparency, fonts, sizes.
+- **Setups**: one click for a whole look with wallpaper, bars and widgets. Six are there, and your own can be saved.
+- **Hot corners**: push the pointer into a corner of the screen for search, Start, the desktop and more. Off until you choose.
 - **Wallpapers** of its own, still or animated, or any picture, GIF or video of yours. Six of them move with the sound of the computer and its beat.
 - **Share your look**: one click copies it as a code. Whoever uses it in their Styled gets the same style, bars, widgets, cursors and wallpaper,
   without the internet. It holds nothing private, and your own look can be put back.
@@ -225,7 +228,8 @@ versions that are passed on stay free as well.
 
 Styled is a modified version of [Smooth](https://github.com/fursonek/smooth) 0.5.0, © 2026 Smooth contributors, changed since December 2026;
 [CHANGELOG.md](CHANGELOG.md) lists what. The style for the Settings app of Windows is made from the Windhawk mod
-[Windows 11 Settings Styler](https://github.com/m417z/my-windhawk-mods) by m417z, GPL-3.0. The cursors are our own drawings, inspired by the
+[Windows 11 Settings Styler](https://github.com/m417z/my-windhawk-mods) by m417z, GPL-3.0. The arrangement of the search, the style *Flipside*, hot
+corners and setups follow [Flipside](https://github.com/blixfncs123-blip/Flipside) by blixfncs123-blip, MIT. The cursors are our own drawings, inspired by the
 [Windows 11 Cursors Concept](https://www.deviantart.com/jepricreations) of Jepri Creations. `motion`, `shapes` and `compose` can also be used under MIT or
 Apache 2.0. Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0. Everything else is in [NOTICE](NOTICE).
 

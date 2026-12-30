@@ -8,12 +8,13 @@ use crate::surface::Poke;
 use crate::views::topic;
 use styled_core::config::Island;
 use styled_core::edit::TextBox;
+use styled_core::folders;
 use styled_core::i18n::tr;
 use styled_core::removal::Remove;
 use styled_core::stash::StashKind;
 use styled_core::store::{OwnEvent, Todo};
 use styled_core::{quickadd, Rect};
-use styled_platform::{apps, audio, clipboard, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
+use styled_platform::{apps, audio, awake, clipboard, folder, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
 use std::time::{Duration, Instant};
 
 /// Where an action was started.
@@ -47,14 +48,14 @@ impl App {
             // It must not take the keyboard from whatever the screenshot is for.
             Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
             Act::Open(w) => {
-                let from = matches!(w, What::Windows(_)).then_some(at.from);
+                let from = matches!(w, What::Windows(_) | What::Folder(_)).then_some(at.from);
                 self.open(w, Some(at.monitor), from)
             }
             Act::Toggle(w) => {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
-                    let from = (crate::overlay::grows_from(&self.st, &w).is_none() && panel_owner(&w).is_some() || matches!(w, What::Widget(styled_core::config::Island::Apps))).then_some(at.from);
+                    let from = (crate::overlay::grows_from(&self.st, &w).is_none() && panel_owner(&w).is_some() || matches!(w, What::Widget(styled_core::config::Island::Apps) | What::Folder(_))).then_some(at.from);
                     self.open(w, Some(at.monitor), from)
                 }
             }
@@ -67,6 +68,7 @@ impl App {
             Act::RunBrowse => self.run_browse(),
             Act::Enlarge => self.frame_large(),
 
+            Act::App(k) if self.st.folder(&k).is_some() => self.act(Act::Toggle(What::Folder(k)), at),
             Act::App(id) => self.app(&id, at.monitor),
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
             Act::Launch(id) => self.launch(id, false),
@@ -82,7 +84,21 @@ impl App {
             Act::Unpin(id) => {
                 let mut v = self.st.pins().to_vec();
                 v.retain(|p| *p != id);
-                self.set(|c| c.bar.pins = Some(v));
+                self.set(|c| {
+                    c.bar.pins = Some(v);
+                    folders::take_out(&mut c.bar.folders, &id);
+                });
+            }
+            Act::TakeOut(id) => {
+                self.set(|c| folders::take_out(&mut c.bar.folders, &id));
+                // One that is left alone needs no folder.
+                if matches!(self.panel(), Some(What::Folder(k)) if self.st.folder(k).is_none()) {
+                    self.close(true);
+                }
+            }
+            Act::Unfold(k) => {
+                self.close(true);
+                self.set(|c| c.bar.folders.retain(|f| f.key() != k));
             }
             Act::StartPin(id, on) => {
                 let mut v = crate::views::start::pinned(&self.st);
@@ -148,6 +164,24 @@ impl App {
                 self.after(Tick::Windows, 200);
             }
 
+            // The desktop is no place for a panel that is still going away.
+            Act::ShowDesktop => {
+                self.close(false);
+                if !self.run.hands_off {
+                    util::thread("desktop", wins::show_desktop);
+                }
+            }
+            Act::EmptyBin => {
+                self.close(true);
+                if !self.run.hands_off {
+                    util::thread("bin", folder::empty_bin);
+                }
+            }
+            Act::Awake(on) => {
+                self.set(|c| c.general.awake = if on { awake::started() } else { 0 });
+                awake::keep(on);
+                self.say(if on { tr("The PC stays awake") } else { tr("The PC may sleep again") }, "");
+            }
             Act::Media(c) => {
                 if c == media::Cmd::Toggle {
                     // Do not wait for the player to answer.
@@ -306,6 +340,24 @@ impl App {
             Act::LookPaste => self.look_paste(),
             Act::LookBack => self.look_back(),
             Act::ChooseSound => jobs::choose_sound(&self.link),
+            Act::PickCorner(i) => {
+                self.st.corner = i;
+                self.dirty |= topic::VIEW;
+            }
+            Act::AddPhoto => {
+                let link = self.link().clone();
+                let last = self.st.cfg.widgets.photos.last().cloned();
+                util::thread("choose a picture", move || {
+                    if let Some(f) = crate::explorer::choose_picture(last) {
+                        let good = styled_platform::image::load(&f, 64).is_ok();
+                        link.send(crate::jobs::Msg::Photo(good.then_some(f)));
+                    }
+                });
+            }
+            Act::NextPhoto => self.next_photo(),
+            Act::ReadySetup(i) => self.setup_ready(i),
+            Act::Setup(n) => self.setup_own(&n),
+            Act::KeepSetup => self.setup_keep(),
             Act::ChooseWall => {
                 crate::wall::choose(&self.link, self.st.cfg.wall.own().map(String::from));
             }
@@ -356,6 +408,11 @@ impl App {
             }
             Act::Field(f) => self.set_field(Some(f)),
             Act::Submit(f) => self.submit(f),
+            Act::Part(p) => {
+                let on = self.st.part != Some(p);
+                self.st.sift(on.then_some(p));
+                self.dirty |= topic::SEARCH;
+            }
             Act::Result(i) => {
                 if let Some(h) = self.st.results.get(i).cloned() {
                     self.act(h.act, at);
@@ -723,6 +780,8 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Field::Layout => self.keep_set(),
+            Field::Setup => self.setup_keep(),
+            Field::Folder(_) => self.close(true),
             Field::Town => {
                 if let Some(t) = self.st.towns.first().cloned() {
                     clear(self);
@@ -801,6 +860,11 @@ impl App {
         let t = self.st.draft(f).trim().to_string();
         match f {
             Field::Name => self.set(|c| c.general.name = t),
+            Field::Folder(id) => self.set(|c| {
+                if let Some(f) = c.bar.folders.iter_mut().find(|f| f.id == id) {
+                    f.name = t.chars().take(30).collect();
+                }
+            }),
             Field::Font => self.set(|c| c.look.font = t),
             Field::Colour(of) => {
                 if let Some(col) = styled_core::color::Color::parse(&t) {

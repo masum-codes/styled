@@ -11,12 +11,15 @@ use crate::win::{self, Button, Ev};
 use styled_core::config::{Bar, Dynamic, Edge, Island, Look};
 use styled_core::edit::{Move, TextBox};
 use styled_core::i18n::tr;
-use styled_core::layout::{drop_index, move_item};
+use styled_core::layout::drop_index;
 use styled_core::{rect, Rect};
 use styled_platform::{audio, clipboard, keys, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
+
+/// How near to the middle of an icon the pointer has to be to mean that one.
+const INTO: f32 = 13.0;
 
 /// What the held mouse button is doing. Screens are given by their input window.
 pub enum Grab {
@@ -774,22 +777,62 @@ impl App {
         let Some(s) = self.screens[n].surface(Slot::Bar(Island::Apps)) else { return };
         let centres: Vec<(String, f32)> = s.page.out.spots.iter().filter_map(|p| Some((p.drag.clone()?, p.r.cx() + s.rect.x))).collect();
         let Some(from) = centres.iter().position(|c| c.0 == id) else { return };
-        let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, x);
-        if to != from {
-            let place = |st: &State, k: &str| st.order.iter().position(|o| o == k);
-            if let (Some(a), Some(b)) = (place(&self.st, &id), place(&self.st, &centres[to].0)) {
-                move_item(&mut self.st.order, a, b);
-                self.windows();
+        // Resting on the middle of another one is for going in with it, not past it.
+        let folder = |k: &str| self.st.folder(k).is_some();
+        let over = centres.iter().find(|c| c.0 != id && (c.1 - x).abs() < INTO && !(folder(&c.0) && folder(&id))).map(|c| c.0.clone());
+        if self.st.into.is_some() {
+            if over == self.st.into {
+                return;
+            }
+            self.st.into = None;
+            self.dirty |= topic::APPS;
+        }
+        if over.is_none() || self.over.as_ref().is_none_or(|o| Some(&o.0) != over.as_ref() || (o.1 - x).abs() > 4.0) {
+            self.cancel(Tick::Into);
+            self.over = over.map(|k| (k, x));
+            if self.over.is_some() {
+                self.after(Tick::Into, 320);
             }
         }
+        let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, x);
+        if to != from {
+            styled_core::folders::rearrange(&mut self.st.order, &self.st.cfg.bar.folders, &id, &centres[to].0);
+            self.windows();
+        }
     }
-    fn drop_app(&mut self, n: usize, _id: &str) {
+    /// Long enough: let go now, the two share an icon.
+    pub fn rests_on_icon(&mut self) {
+        if let (Grab::App(..), Some((k, _))) = (&self.grab, self.over.take()) {
+            self.st.into = Some(k);
+            self.dirty |= topic::APPS;
+        }
+    }
+    fn drop_app(&mut self, n: usize, id: &str) {
         let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |_, s| s.page.held = None);
         self.dirty |= topic::APPS;
+        self.cancel(Tick::Into);
+        self.over = None;
+        if let Some(on) = self.st.into.take() {
+            return self.join(id, &on);
+        }
         let pins: Vec<String> = self.st.order.iter().filter(|o| self.st.pins().contains(o)).cloned().collect();
         if pins != self.st.pins() {
             self.set(|c| c.bar.pins = Some(pins));
         }
+    }
+    /// One icon was let go on another.
+    fn join(&mut self, id: &str, on: &str) {
+        let mut all = self.st.cfg.bar.folders.clone();
+        if !styled_core::folders::put(&mut all, id, on) {
+            return;
+        }
+        // The folder is where the one was that it was let go on.
+        styled_core::folders::rearrange(&mut self.st.order, &self.st.cfg.bar.folders, id, on);
+        // What is in a folder stays there when it is closed.
+        let kept = styled_core::folders::of(&all, id).or_else(|| styled_core::folders::of(&all, on)).map(|f| f.apps.clone()).unwrap_or_default();
+        let pins: Vec<String> = self.st.order.iter().filter(|o| self.st.pins().contains(o) || kept.contains(o)).cloned().collect();
+        self.set(|c| (c.bar.folders, c.bar.pins) = (all, Some(pins)));
+        self.windows();
     }
     fn drag_island(&mut self, n: usize, i: Island, x: f32) {
         self.shown.held = Some((i, x));
@@ -989,7 +1032,8 @@ impl App {
     pub fn edited(&mut self, f: Field) {
         match f {
             Field::Search => {
-                (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
+                self.st.results = crate::search::results(&self.st, self.st.draft(f));
+                self.st.sift(self.st.part);
                 self.later(Tick::Files, 120);
                 self.dirty |= topic::SEARCH;
             }
@@ -1035,12 +1079,24 @@ impl App {
                 return;
             }
             _ if self.clips_key(k, ctrl) => return,
+            // Through the kinds of results, and at the end to all of them.
+            VK_TAB if searching && self.panel() == Some(&What::Spot) && self.shown.menu.is_none() => {
+                let mut all: Vec<Option<Part>> = vec![None];
+                all.extend(self.st.parts().into_iter().map(Some));
+                let at = all.iter().position(|p| *p == self.st.part).unwrap_or(0);
+                self.st.sift(all[(at + if shift { all.len() - 1 } else { 1 }) % all.len()]);
+                self.dirty |= topic::SEARCH;
+                return;
+            }
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
             VK_UP | VK_DOWN if searching && self.focus.is_none() => {
-                let n = self.st.results.len().min(crate::views::start::ROWS);
+                let mut all = self.st.found();
+                all.truncate(if self.panel() == Some(&What::Spot) { crate::views::start::SHOWN } else { crate::views::start::ROWS });
+                let n = all.len();
                 if n > 0 {
-                    self.st.selected = (self.st.selected + if k == VK_UP { n - 1 } else { 1 }) % n;
+                    let at = all.iter().position(|i| *i == self.st.selected).unwrap_or(0);
+                    self.st.selected = all[(at + if k == VK_UP { n - 1 } else { 1 }) % n];
                     self.dirty |= topic::SEARCH;
                 }
                 return;
@@ -1295,7 +1351,7 @@ impl App {
                 // Counted along the bar of the main screen, whatever the others show.
                 let at = At { monitor: self.st.main, ..self.keyboard() };
                 if let Some(id) = self.st.tasks_on(at.monitor).get(n).map(|t| t.id.clone()) {
-                    self.act(if new { Act::NewWindow(id) } else { Act::App(id) }, at);
+                    self.act(if new && self.st.folder(&id).is_none() { Act::NewWindow(id) } else { Act::App(id) }, at);
                 }
             }
             Key::VolumeUp => self.volume(2),

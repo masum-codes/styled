@@ -1,6 +1,7 @@
 //! The Settings app of Windows gets a style: a library of ours is loaded into SystemSettings.exe, and into no other
 //! program, through the XAML diagnostics Windows has for that. What it does there is in
 //! `crates/shell/styler`.
+use crate::still::Still;
 use crate::util::{self, data_dir, hwnd, process_path};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -20,6 +21,8 @@ const CORE: &str = "Windows.UI.Core.CoreWindow";
 const APP: &str = "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
 /// Nobody waits longer than this for a style before the window is shown as it is.
 const LONGEST: Duration = Duration::from_millis(1800);
+/// So long one look may take to follow another.
+const CHANGES: Duration = Duration::from_millis(700);
 /// How long a frame may stand there without its app.
 const EMPTY: Duration = Duration::from_secs(4);
 
@@ -88,6 +91,20 @@ fn hold(h: isize) {
         std::thread::sleep(LONGEST);
         show(h);
     });
+}
+/// A picture of the window as it is now, over it. None if nobody sees the window.
+fn cover(h: isize) -> Option<Still> {
+    unsafe {
+        let top = GetAncestor(hwnd(h), GA_ROOT);
+        let h = util::id(top);
+        if held(h) || !IsWindowVisible(top).as_bool() || crate::wins::away(h) {
+            return None;
+        }
+        let s = Still::take(crate::wins::seen(h)?)?;
+        s.cover(h);
+        crate::still::settle();
+        Some(s)
+    }
 }
 /// It comes into view, softly.
 fn show(h: isize) {
@@ -158,13 +175,35 @@ pub fn tidy() {
 }
 /// Every copy of the library there gives back what it changed. Whether there is one.
 fn leave(signal: &str, pid: u32) -> bool {
+    each(signal, pid, |e| _ = unsafe { SetEvent(e) }) > 0
+}
+/// How many copies of the library have been there. They stay loaded, whether they have a style on or not.
+fn copies(signal: &str, pid: u32) -> usize {
+    each(signal, pid, |_| ())
+}
+fn each(signal: &str, pid: u32, f: impl Fn(HANDLE)) -> usize {
     let copies = (0..16).map_while(|n| unsafe {
         let e = OpenEventW(EVENT_MODIFY_STATE, false, &HSTRING::from(format!(r"Local\{signal}{pid}.{n}"))).ok()?;
-        let _ = SetEvent(e);
+        f(e);
         let _ = CloseHandle(e);
         Some(())
     });
-    copies.count() > 0
+    copies.count()
+}
+/// Whether the process has this library.
+fn loaded(pid: u32, lib: &Path) -> bool {
+    unsafe {
+        let Ok(s) = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, pid) else { return false };
+        let mut m = MODULEENTRY32W { dwSize: size_of::<MODULEENTRY32W>() as u32, ..Default::default() };
+        let mut more = Module32FirstW(s, &mut m).is_ok();
+        let mut found = false;
+        while more && !found {
+            found = lib.as_os_str().eq_ignore_ascii_case(util::text(&m.szExePath));
+            more = Module32NextW(s, &mut m).is_ok();
+        }
+        let _ = CloseHandle(s);
+        found
+    }
 }
 
 type Init = unsafe extern "system" fn(PCWSTR, u32, PCWSTR, PCWSTR, GUID, PCWSTR) -> HRESULT;
@@ -194,6 +233,8 @@ impl Target {
         let mut style: Option<String> = None;
         // Process and thread of the windows that have it.
         let mut done: Vec<(u32, u32)> = vec![];
+        // Processes where the library that has the style on is ours.
+        let mut ours: Vec<u32> = vec![];
         let mut files: Option<(PathBuf, PathBuf)> = None;
         // Windows to look at, and since when.
         let mut windows: Vec<(isize, Instant)> = vec![];
@@ -228,15 +269,28 @@ impl Target {
                 windows.clear();
                 continue;
             };
-            windows.retain(|(h, since)| match self.whose(*h) {
+            windows.retain(|(h, since)| match self.whose(*h, &done) {
                 Whose::Ours(who) => {
                     if !done.contains(&who) {
                         let on = On::new(who.0);
-                        if self.enter(who.0, lib, text) {
+                        // The user is looking at it: the look of before stays until the new one is there.
+                        let still = cover(*h);
+                        if self.enter(who.0, lib, text, ours.contains(&who.0)) {
                             done.push(who);
+                            if !ours.contains(&who.0) {
+                                ours.push(who.0);
+                            }
                             // Only as long as somebody waits for the window.
                             if held(*h) {
                                 on.wait(LONGEST);
+                            } else if still.is_some() {
+                                on.wait(CHANGES);
+                            }
+                        }
+                        if let Some(s) = still {
+                            for i in (0..8u32).rev() {
+                                s.fade((i * 255 / 8) as u8);
+                                std::thread::sleep(Duration::from_millis(14));
                             }
                         }
                     }
@@ -272,7 +326,8 @@ impl Target {
         Some((file, text))
     }
 
-    fn whose(&self, h: isize) -> Whose {
+    /// `done` has its style already.
+    fn whose(&self, h: isize, done: &[(u32, u32)]) -> Whose {
         unsafe {
             let mut name = [0u16; 64];
             let n = GetClassNameW(hwnd(h), &mut name) as usize;
@@ -281,14 +336,35 @@ impl Target {
                 hwnd(h)
             } else if let Ok(c) = FindWindowExW(Some(hwnd(h)), None, &HSTRING::from(CORE), None) {
                 c
+            } else if let Some(c) = held(h).then(|| self.alone(done)).flatten() {
+                c
             } else {
                 return if n > 0 && !IsIconic(hwnd(h)).as_bool() { Whose::Nobody } else { Whose::Other };
             };
             let mut pid = 0;
             let thread = GetWindowThreadProcessId(core, Some(&mut pid));
             let path = process_path(pid).filter(|_| thread != 0).unwrap_or_default();
-            if Path::new(&path).file_name().is_some_and(|n| n.eq_ignore_ascii_case(self.program)) { Whose::Ours((pid, thread)) } else { Whose::Other }
+            if self.is(&path) { Whose::Ours((pid, thread)) } else { Whose::Other }
         }
+    }
+    /// What the app draws in stands by itself at first, and only later in its frame. The style that comes now is there
+    /// before anything is drawn. One that has its style is of a window from before.
+    fn alone(&self, done: &[(u32, u32)]) -> Option<HWND> {
+        let (class, mut last) = (HSTRING::from(CORE), None);
+        unsafe {
+            while let Ok(c) = FindWindowExW(None, last, &class, None) {
+                let mut pid = 0;
+                let thread = GetWindowThreadProcessId(c, Some(&mut pid));
+                if !done.contains(&(pid, thread)) && process_path(pid).is_some_and(|p| self.is(&p)) {
+                    return Some(c);
+                }
+                last = Some(c);
+            }
+        }
+        None
+    }
+    fn is(&self, path: &str) -> bool {
+        Path::new(path).file_name().is_some_and(|n| n.eq_ignore_ascii_case(self.program))
     }
     /// Windows that can be seen now. Apps sleep behind the others, and are seen when they come up.
     fn windows(&self) -> Vec<isize> {
@@ -310,11 +386,13 @@ impl Target {
         }
         v.1
     }
-    /// Has the process load the library. Its interface may only just be starting.
-    fn enter(&self, pid: u32, lib: &Path, style: &Path) -> bool {
-        // One from before: of another version, in other colours, or of this program under its old name.
+    /// Has the process load the library. Its interface may only just be starting. `ours`: it was us before, too.
+    fn enter(&self, pid: u32, lib: &Path, style: &Path, ours: bool) -> bool {
+        // One from before: of another version, or of this program under its old name.
         let before = leave("SmoothSettingsStyleEnd", pid);
-        if leave(self.signal, pid) || before {
+        // This very library changes from one style to the next by itself. In between nobody sees that of Windows.
+        let again = !before && (ours || copies(self.signal, pid) == 1) && loaded(pid, lib);
+        if !again && (leave(self.signal, pid) || before) {
             std::thread::sleep(Duration::from_millis(300));
         }
         self.connect(pid, lib, style)
@@ -323,7 +401,7 @@ impl Target {
         let (lib, style) = (HSTRING::from(lib.as_os_str()), HSTRING::from(style.as_os_str()));
         unsafe {
             let mut init: Option<Init> = None;
-            for _ in 0..100 {
+            for _ in 0..500 {
                 init = init.or_else(way);
                 // Others who look into the app take the first ones.
                 for n in 1..=16 {
@@ -340,7 +418,7 @@ impl Target {
                 if !self.on.load(Relaxed) || process_path(pid).is_none() {
                     return false;
                 }
-                std::thread::sleep(Duration::from_millis(40));
+                std::thread::sleep(Duration::from_millis(8));
             }
         }
         false

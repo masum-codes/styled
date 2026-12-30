@@ -285,10 +285,22 @@ pub fn choose(now: Option<String>) -> Option<Option<String>> {
     AT.store(0, SeqCst);
     Some(Some(s.trim_end().to_string()).filter(|s| !s.is_empty()))
 }
+/// A picture, first where the last one was. Waits for it.
+pub fn choose_picture(last: Option<String>) -> Option<String> {
+    use styled_platform::film::PICTURES;
+    let first = match last.filter(|p| std::path::Path::new(p).is_file()) {
+        Some(p) => format!("{SELECT}{p}"),
+        None => folder::known_folder(&FOLDERID_Pictures).unwrap_or_default(),
+    };
+    choose_at(&first, &PICTURES.join(";"))
+}
 /// Let the user choose one file of these kinds. Waits for it.
 pub fn choose_one(kinds: &str) -> Option<String> {
+    choose_at(&folder::known_folder(&FOLDERID_Downloads).unwrap_or_default(), kinds)
+}
+fn choose_at(first: &str, kinds: &str) -> Option<String> {
     util::earn_foreground();
-    let o = std::process::Command::new(exe()).args([CHOOSE, &folder::known_folder(&FOLDERID_Downloads).unwrap_or_default(), kinds]).stdout(std::process::Stdio::piped()).spawn().ok()?;
+    let o = std::process::Command::new(exe()).args([CHOOSE, first, kinds]).stdout(std::process::Stdio::piped()).spawn().ok()?;
     let _ = unsafe { AllowSetForegroundWindow(o.id()) };
     let o = o.wait_with_output().ok()?;
     String::from_utf8_lossy(&o.stdout).lines().next().map(str::to_string).filter(|s| !s.is_empty())

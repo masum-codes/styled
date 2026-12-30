@@ -353,6 +353,11 @@ fn forget(notes: &[Thrown]) {
     }
     bin_changed();
 }
+/// Windows asks whether that is meant before anything goes.
+pub fn empty_bin() {
+    let _ = unsafe { SHEmptyRecycleBinW(None, None, 0) };
+    bin_changed();
+}
 /// Windows shows its Recycle Bin from memory: it has to be told, or things stay there that are gone.
 fn bin_changed() {
     unsafe {

@@ -6,6 +6,23 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
+## 1.0.13
+
+- The search in the middle of the screen has a new arrangement, and finds more: windows that are open, what you copied before, and commands such as
+  *Show desktop*, *Task view*, *Next track*, *Dark mode* or *Empty Recycle Bin*. The frame around the chosen line is gone.
+- A new style under Appearance: *Flipside*. That makes sixteen.
+- Folders on the bar: hold one app over another for a moment, and both go into a folder. It can have a name, and apps can be taken out again.
+- *Setups*, under Appearance: one click for a whole look with wallpaper, colours, bars and widgets. Six are there, and you can save your own. What you
+  had before can be put back.
+- Hot corners: push the pointer into a corner of the screen for search, Start, the desktop, all open windows and more. They are off until you choose
+  something for a corner, and rest while a game or a film fills the screen.
+- Three new widgets: world clocks, a focus timer, and photos, which shows your own pictures one after the other.
+- *Keep awake* in the quick settings: the PC does not go to sleep by itself while it is on.
+- The layouts at the top of the screen come for the window with Styled's settings too. There, the bar of Windows showed instead.
+- The style in the settings of Windows changes without a flash of the look of Windows, and the highlight in its side menu and its accent colours follow
+  your style.
+- Windows go down and come back more calmly: fewer black flashes, and the moving picture lies exactly where the window was.
+
 ## 1.0.12
 
 - No frame around the logo of a browser in the dynamic island, where a video or a song has no cover of its own.

@@ -647,6 +647,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     return LRESULT(r as isize);
                 }
             }
+            // The layouts at the top are for this one too.
+            WM_ENTERSIZEMOVE | WM_EXITSIZEMOVE => win::push(Ev::Held(me, m == WM_ENTERSIZEMOVE)),
             WM_CLOSE => {
                 win::push(Ev::Frame(true));
                 return LRESULT(0);
@@ -668,6 +670,15 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Windows leaves our own windows out of what it tells about others, so the settings say it themselves.
+    #[test]
+    fn the_layouts_hear_of_the_settings_too() {
+        for (m, on) in [(WM_ENTERSIZEMOVE, true), (WM_EXITSIZEMOVE, false)] {
+            unsafe { proc(HWND::default(), m, WPARAM(0), LPARAM(0)) };
+            assert!(matches!(win::next(), Some(Ev::Held(0, now)) if now == on));
+        }
+        assert!(win::next().is_none());
+    }
     #[test]
     fn it_glides_from_one_size_to_the_other() {
         let (a, b) = (RECT { left: 100, top: 50, right: 900, bottom: 650 }, RECT { left: -8, top: 0, right: 1928, bottom: 1048 });

@@ -20,6 +20,8 @@ pub mod g {
     pub const MUTE: char = '\u{E74F}';
     pub const POWER: char = '\u{E7E8}';
     pub const LOCK: char = '\u{E72E}';
+    /// A cup of coffee: awake.
+    pub const CUP: char = '\u{EC32}';
     pub const MOON: char = '\u{E708}';
     pub const RESTART: char = '\u{E777}';
     pub const SIGN_OUT: char = '\u{F3B1}';
@@ -160,6 +162,8 @@ pub enum Drawn {
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
+    /// The first ones of what is in it, on a tile.
+    Folder(Vec<Rc<Bitmap>>),
     /// The mark of Start, in its colour.
     Mark(Color),
     /// The same of clear glass, on the bar at the top.
@@ -514,6 +518,18 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Folder(all) => {
+            p.fill(r, r.w * 0.27, c.raised);
+            p.stroke(r, r.w * 0.27, 1.0, c.line);
+            let (gap, pad) = (r.w * 0.07, r.w * 0.13);
+            let side = (r.w - 2.0 * pad - gap) / 2.0;
+            for (i, b) in all.iter().take(4).enumerate() {
+                let (x, y) = ((i % 2) as f32, (i / 2) as f32);
+                // Two of them lie in the middle.
+                let down = if all.len() <= 2 { (side + gap) / 2.0 } else { y * (side + gap) };
+                p.image_fit(b, rect(r.x + pad + x * (side + gap), r.y + pad + down, side, side), 1.0);
+            }
+        }
         Drawn::Arrow(g) => p.icon(*g, r, 12.0, c.text),
         Drawn::Mark(col) => panes(p, marked(r), *col),
         Drawn::Clear(col) => split(p, marked(r), &clear(*col)),

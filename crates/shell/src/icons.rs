@@ -21,6 +21,9 @@ pub const SCENE: &str = "scene:";
 /// The wallpaper of the user, by its file.
 pub const OWN: &str = "own:";
 
+/// A picture for the widget with pictures.
+pub const PHOTO: &str = "photo:";
+
 /// The mark of the app in a colour.
 pub const MARK: &str = "mark:";
 /// The one Windows has for its Run window.
@@ -39,6 +42,9 @@ pub fn load(key: &str) -> Option<Pixels> {
     }
     if let Some(p) = key.strip_prefix("wall:") {
         return image::load(p, 280).ok();
+    }
+    if let Some(p) = key.strip_prefix(PHOTO) {
+        return image::upright(p, 1000).ok();
     }
     if let Some(s) = key.strip_prefix(SCENE) {
         return crate::wall::small(s);

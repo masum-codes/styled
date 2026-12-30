@@ -24,6 +24,11 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     let max = ctx.h - 90.0;
     match w {
         What::Weather => (400.0, 376.0),
+        What::Folder(k) => {
+            let n = st.in_folder(k, ctx.monitor).len().max(1);
+            let cols = folder_cols(n);
+            ((cols as f32 * 88.0 + 28.0).max(220.0), (n.div_ceil(cols) as f32 * 88.0 + 72.0).min(max))
+        }
         What::Windows(id) => {
             let n = st.windows_on(id, ctx.monitor).len().max(1);
             let cols = n.min(4) as f32;
@@ -53,6 +58,35 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     }
 }
 
+/// How many beside each other.
+fn folder_cols(n: usize) -> usize {
+    if n <= 4 { n.max(2) } else { (n as f32 * 1.6).sqrt().ceil() as usize }.min(6)
+}
+fn folder(ui: &mut Ui, key: &str) {
+    let (st, c) = (ui.st, ui.c);
+    let mut a = ui.p.area().inset(14.0, 12.0);
+    // Its name, to be written over.
+    ui.field(a.cut_top(36.0), Field::Folder(st.folder(key).map_or(0, |f| f.id)), tr("Name of the folder"), None, 14.0);
+    a.cut_top(8.0);
+    let all = st.in_folder(key, ui.ctx.monitor);
+    let cols = folder_cols(all.len());
+    let w = a.w / cols as f32;
+    for (n, t) in all.iter().enumerate() {
+        // The last line stays in the middle.
+        let left = all.len() - n / cols * cols;
+        let shift = if left < cols { (cols - left) as f32 * w / 2.0 } else { 0.0 };
+        let r = rect(a.x + shift + (n % cols) as f32 * w, a.y + (n / cols) as f32 * 88.0, w, 88.0).inset(2.0, 2.0);
+        let name = st.app_name(&t.id);
+        let s = ui.spot(r, &name, 14.0, Act::App(t.id.clone()));
+        s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
+        ui.picture(&IconRef::App(st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id).clone()), rect(r.cx() - 20.0, r.y + 9.0, 40.0, 40.0));
+        ui.center(&name, rect(r.x + 3.0, r.bottom() - 25.0, r.w - 6.0, 18.0), 11.5, 400, c.text);
+        if !t.windows.is_empty() {
+            let col = if st.alert(t) { c.warn } else if t.windows.contains(&st.active) { c.accent } else { c.faint };
+            ui.p.fill(rect(r.cx() - 3.0, r.y + 53.0, 6.0, 3.0), 1.5, col);
+        }
+    }
+}
 fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
     let mut h = a.cut_top(24.0);
     a.cut_top(6.0);
@@ -67,6 +101,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
     let i = match w {
         What::Weather => return weather(ui, a),
         What::Windows(id) => return app_windows(ui, id),
+        What::Folder(k) => return folder(ui, k),
         What::Carried(h) => {
             if let Some(w) = st.wins.iter().find(|w| w.hwnd == *h) {
                 preview(ui, w, ui.p.area(), false, None);

@@ -75,6 +75,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Quick(_) => tr("Quick settings").into(),
         What::Weather => tr("Weather").into(),
         What::Windows(id) => st.app_name(id),
+        What::Folder(k) => st.folder_name(k),
         What::Carried(w) => st.wins.iter().find(|x| x.hwnd == *w).map_or(String::new(), |x| x.title.clone()),
         What::Settings(_) => tr("Settings").into(),
         What::Welcome(_) => styled_core::APP.into(),
@@ -141,8 +142,12 @@ pub fn topics(w: &What) -> u32 {
                 Limits => LIMITS | CLOCK,
                 Screen => SCREEN | ICONS | CLOCK,
                 Sound => SOUND | ICONS,
+                World => CLOCK | VIEW,
+                Focus => TIMER | VIEW,
+                Photo => ICONS | VIEW,
             }
         }
+        What::Folder(_) => APPS | ICONS | VIEW | EDIT,
         What::Windows(_) => APPS | ICONS | PLAYERS | MEDIA | NOTES,
         What::Carried(_) => APPS | ICONS,
         What::Menu(_) => VIEW,
@@ -235,7 +240,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Props => props::SIZE,
         What::Going => going::size(&st.going),
         What::Quick(q) => quick::size(st, ctx, *q),
-        What::Widget(_) | What::Weather | What::Windows(_) => widgets::size(st, ctx, w),
+        What::Widget(_) | What::Weather | What::Windows(_) | What::Folder(_) => widgets::size(st, ctx, w),
         What::Carried(_) => widgets::PREVIEW,
         What::Card(_, e) => styled_core::board::extent(*e),
         What::Volume => bar::volume_size(st, sh),
@@ -275,7 +280,7 @@ pub fn radius(st: &State, w: &What, h: f32) -> f32 {
         What::Tip(_) => 11.0,
         What::Clips | What::Run => 22.0,
         What::Zones => 20.0,
-        What::Widget(_) | What::Weather | What::Windows(_) | What::Card(..) => 24.0,
+        What::Widget(_) | What::Weather | What::Windows(_) | What::Folder(_) | What::Card(..) => 24.0,
         _ => 28.0,
     };
     (q * st.cfg.look.round()).min(h / 2.0)
@@ -299,7 +304,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Props => props::draw(ui),
         What::Going => going::draw(ui),
         What::Quick(q) => quick::draw(ui, *q),
-        What::Widget(_) | What::Weather | What::Windows(_) | What::Carried(_) => widgets::draw(ui, w),
+        What::Widget(_) | What::Weather | What::Windows(_) | What::Folder(_) | What::Carried(_) => widgets::draw(ui, w),
         What::Menu(Menu::Desk(_) | Menu::DeskPart(..)) => desk::draw(ui, w),
         What::Menu(m) => menu::draw(ui, m),
         What::Volume => bar::volume(ui),

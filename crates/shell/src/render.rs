@@ -29,6 +29,9 @@ use std::time::{Duration, Instant};
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 
+/// How far a list has been scrolled: `scroll=300`.
+static SCROLL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 /// `what out.png [light] [pl] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb] [style=mica] [corners=0] [waiting]`; with an accent the
 /// picture is used as it is, so that several views can be put back into one scene.
 pub fn run(args: &[String]) -> Result<()> {
@@ -151,7 +154,23 @@ pub fn run(args: &[String]) -> Result<()> {
             st.cfg.ai.claude = true;
             st.found.claude = crate::accounts::Access::SignedOut;
         }
+        SCROLL.store(val("scroll").and_then(|s| s.parse().ok()).unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
         let name = args.first().map_or("bar", |s| s.as_str());
+        if has("more") {
+            use styled_core::config::{Extent, Gadget};
+            st.cfg.widgets.add(Gadget::World, Extent::Medium);
+            st.cfg.widgets.add(Gadget::Photo, Extent::Medium);
+        }
+        // Some of the apps in folders, one of which something is just being put into.
+        if has("folders") || name == "folder" {
+            let id = |i: usize| st.apps[i].id.clone();
+            let folders = vec![
+                styled_core::folders::Folder { id: 1, name: "Work".into(), apps: vec![id(0), id(1), id(2), id(3), id(5)] },
+                styled_core::folders::Folder { id: 2, name: String::new(), apps: vec![id(4), id(7)] },
+            ];
+            (st.cfg.bar.folders, st.into) = (folders, Some("folder:2".into()));
+            st.drafts.insert(Field::Folder(1), TextBox::new("Work"));
+        }
         // `look-code out.txt [style=ruby] [picture=photo.jpg]`: the look as others get it, and the picture back out of it.
         if name == "look-code" {
             let p = val("picture").and_then(crate::looks::packed);
@@ -199,6 +218,7 @@ pub fn run(args: &[String]) -> Result<()> {
             st.options = os::options::all();
             st.drafts.insert(Field::Search, TextBox::new(t));
             st.results = crate::search::results(&st, t);
+            st.sift(name.ends_with("part").then_some(Part::Settings));
         }
         let out = args.get(1).cloned().unwrap_or("out.png".into());
         // The first pass finds out which pictures are needed.
@@ -240,6 +260,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.field = Some(Field::Search);
             st.results = crate::search::results(st, "no");
             What::Start
+        }
+        "spot" | "spot-part" => {
+            st.field = Some(Field::Search);
+            What::Spot
         }
         "code" => What::Code,
         "update" | "updating" | "updated" | "stuck" => {
@@ -413,6 +437,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Going
         }
+        "folder" => What::Folder("folder:1".into()),
         "windows" => What::Windows("Notes".into()),
         "dynamic-rings" | "dynamic-message" => {
             st.cfg.island.on = true;
@@ -600,6 +625,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 let (k, e) = rest.split_once('-')?;
                 let kind = Gadget::ALL.iter().find(|x| format!("{x:?}").to_lowercase() == k)?;
                 st.now += 37;
+                if kind == &Gadget::Focus && e != "small" {
+                    st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true });
+                }
+                st.cfg.widgets.photos = ["img21", "img20", "img22"].map(|n| format!(r"C:\Windows\Web\Wallpaper\ThemeA\{n}.jpg")).to_vec();
                 What::Card(*kind, *Extent::ALL.iter().find(|x| format!("{x:?}").to_lowercase() == e)?)
             }
             Some(("pill", mode)) => {
@@ -807,6 +836,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         ui.out.still = true;
         views::draw(&mut ui, w);
         out = ui.out;
+        if let Some((r, q, c)) = out.here {
+            p.fill(r, q, c);
+        }
         if let Some((r, q)) = out.ring {
             p.stroke(r, q, 2.0, st.pal.accent);
         }
@@ -831,7 +863,8 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         }
         if let Some((r, h)) = out.body {
             p.clip(r);
-            p.inner(rect(r.x, r.y, r.w, h), |p| {
+            let down = SCROLL.load(std::sync::atomic::Ordering::Relaxed) as f32;
+            p.inner(rect(r.x, r.y - down.min((h - r.h).max(0.0)), r.w, h), |p| {
                 let mut ui = Ui::new(p, st, ctx);
                 views::body(&mut ui, w);
                 let o = ui.out;

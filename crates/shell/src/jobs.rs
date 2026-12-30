@@ -30,6 +30,10 @@ pub enum Msg {
     /// A frame is drawn around icons of the desktop from there, or no longer.
     DeskBand(Option<os::context::Click>),
     Key(os::keys::Key),
+    /// The pointer was pushed into a corner of this screen.
+    Corner((isize, usize)),
+    /// A picture for the widget.
+    Photo(Option<String>),
     /// What was to be started is, or this went wrong; and the file that was chosen for it.
     Ran(Option<String>),
     RunFile(Option<String>),

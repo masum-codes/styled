@@ -473,6 +473,10 @@ impl App {
     /// How long until something on them changes by itself.
     pub fn board_demand(&mut self) {
         let hand = self.st.cfg.widgets.seconds && self.on_board(Gadget::Dial);
+        let (n, every) = (self.st.cfg.widgets.photos.len(), self.st.cfg.widgets.photo_minutes);
+        if n > 1 && every > 0 && self.on_board(Gadget::Photo) {
+            self.after(Tick::Photo, every as u64 * 60_000);
+        }
         let song = self.on_board(Gadget::Music) && self.st.track.as_ref().is_some_and(|t| t.playing && t.duration > 0.0);
         if hand || song {
             let past = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_millis()) as u64;

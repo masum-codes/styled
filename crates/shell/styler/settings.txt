@@ -389,8 +389,12 @@ StackPanel#BackgroundStackPanel
 ContentControl#GridViewItemContentControl > ContentPresenter > Grid
   CornerRadius=$InRadius
 
-SystemSettings.View.SettingsNavigationViewItem > Grid#NVIRootGrid > Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenter#NavigationViewItemPresenter > Grid#LayoutRoot
+# The highlight of the chosen page is ours, and glides (settings.cpp). That of Windows would be a second one.
+SystemSettings.View.SettingsNavigationViewItem > Grid#NVIRootGrid > Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenter#NavigationViewItemPresenter > Grid#LayoutRoot@PointerStates
   CornerRadius=$InRadius
+  Background@Selected=Transparent
+  Background@PointerOverSelected=Transparent
+  Background@PressedSelected=Transparent
 
 Rectangle#SelectionIndicator
   Fill:=$Accent

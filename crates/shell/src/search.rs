@@ -1,9 +1,16 @@
 //! What typing in Start finds.
 use crate::state::*;
 use crate::ui::g;
+use std::rc::Rc;
+use styled_core::config::Theme;
 use styled_core::i18n::tr;
 use styled_core::removal::Remove;
+use styled_core::stash::{Sort, StashKind};
 use styled_core::{calc, options, quickadd, search};
+use styled_platform::media::Cmd;
+
+/// All open windows side by side, as Windows shows them.
+pub const TASK_VIEW: &str = "shell:::{3080F90E-D7AD-11D9-BD95-0000947B0257}";
 
 /// Pages of Windows settings people look for, with words they might type.
 const PAGES: &[(&str, &str, char)] = &[
@@ -121,7 +128,9 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 13] = [
+    let (dark, awake) = (st.pal.dark, st.awake());
+    let playing = st.track.as_ref().is_some_and(|t| t.playing);
+    let commands: [(&'static str, char, Act); 26] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -135,9 +144,23 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Colour picker", g::PICKER, Act::ColorPicker),
         ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
         ("Weather", g::SUN, Act::Open(What::Weather)),
+        ("Notifications", g::BELL, Act::Open(What::Widget(styled_core::config::Island::Notifications))),
+        ("Show desktop", g::SCREEN, Act::ShowDesktop),
+        ("Empty Recycle Bin", g::DELETE, Act::EmptyBin),
+        (if awake { "Stop keeping the PC awake" } else { "Keep the PC awake" }, g::CUP, Act::Awake(!awake)),
+        (if st.sound.muted { "Unmute" } else { "Mute" }, if st.sound.muted { g::VOLUME[3] } else { g::MUTE }, Act::Mute),
+        (if playing { "Pause" } else { "Play" }, if playing { g::PAUSE } else { g::PLAY }, Act::Media(Cmd::Toggle)),
+        ("Next track", g::NEXT, Act::Media(Cmd::Next)),
+        ("Previous track", g::PREV, Act::Media(Cmd::Prev)),
+        (if dark { "Light mode" } else { "Dark mode" }, g::BRUSH, Act::Set(Rc::new(move |c| c.look.theme = if dark { Theme::Light } else { Theme::Dark }))),
+        ("Do not disturb", g::BELL, Act::Set(Rc::new(|c| c.alerts.do_not_disturb ^= true))),
+        ("Task view", g::LAYOUT, Act::Url(TASK_VIEW.into())),
+        ("Recycle Bin", g::DELETE, Act::Url("shell:RecycleBinFolder".into())),
+        ("Downloads", g::FOLDER, Act::Url("shell:Downloads".into())),
     ];
     for (name, glyph, act) in commands {
-        if name == "Weather" && st.weather.is_none() {
+        let about_song = ["Play", "Pause", "Next track", "Previous track"].contains(&name);
+        if name == "Weather" && st.weather.is_none() || about_song && st.track.is_none() {
             continue;
         }
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
@@ -147,6 +170,16 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     for w in &st.cfg.windows.sets {
         if let Some(s) = search::score(q, &w.name) {
             v.push(hit(&w.name, styled_core::APP, IconRef::Glyph(g::LAYOUT), tr("Window layouts"), Act::OpenSet(w.name.clone()), s - 20));
+        }
+    }
+    for (i, r) in styled_core::setups::READY.iter().enumerate() {
+        if let Some(s) = search::score(q, tr(r.name)).max(search::score(q, r.name)) {
+            v.push(hit(tr(r.name), styled_core::APP, IconRef::Glyph(g::BRUSH), tr("Setup"), Act::ReadySetup(i), s - 40));
+        }
+    }
+    for x in &st.cfg.setups.list {
+        if let Some(s) = search::score(q, &x.name) {
+            v.push(hit(&x.name, styled_core::APP, IconRef::Glyph(g::BRUSH), tr("Setup"), Act::Setup(x.name.clone()), s - 25));
         }
     }
     for (name, url, glyph) in PAGES {
@@ -168,6 +201,16 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
                 let id = st.owner.get(&w.hwnd).cloned().unwrap_or_default();
                 v.push(hit(&w.title, &st.app_name(&id), IconRef::App(id), tr("Open window"), Act::Window(w.hwnd), s - 70));
             }
+        }
+    }
+    if st.cfg.feeds.clipboard && q.chars().count() >= 2 {
+        for i in st.stash.find(q, Sort::All).into_iter().take(12).filter_map(|id| st.stash.get(id)) {
+            let glyph = match i.kind {
+                StashKind::Image(_) => g::PICTURE,
+                StashKind::Files(_) => g::FILE,
+                _ => g::STASH,
+            };
+            v.push(hit(&crate::views::clips::title(i), tr("Copied before"), IconRef::Glyph(glyph), tr("Clipboard"), Act::Paste(i.id), 45));
         }
     }
     if let Some(u) = search::as_url(q) {
@@ -199,6 +242,38 @@ mod tests {
         let mut st = State::new(Default::default(), look);
         st.apps = ["Notepad", "Notion", "Steam", "Calculator"].iter().map(|n| styled_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
         st
+    }
+    #[test]
+    fn one_kind_of_results_can_be_shown() {
+        let mut st = state();
+        st.results = results(&st, "not");
+        assert_eq!(st.found().len(), st.results.len());
+        assert!(st.parts().contains(&Part::Apps) && st.parts().contains(&Part::Web));
+        st.sift(Some(Part::Web));
+        assert!(!st.found().is_empty() && st.found().iter().all(|i| st.results[*i].part() == Part::Web));
+        assert_eq!(st.found()[0], st.selected);
+        // Without any of that kind, all of them are there.
+        st.sift(Some(Part::Files));
+        assert_eq!((st.part, st.found().len()), (None, st.results.len()));
+        st.results = results(&st, "sound");
+        st.sift(Some(Part::Settings));
+        assert_eq!(st.results[st.selected].title, "Sound");
+    }
+    #[test]
+    fn what_was_copied_is_found_and_the_new_commands_too() {
+        let mut st = state();
+        st.stash.push(StashKind::Text("Meeting at the harbour".into()), 5, None);
+        st.results = results(&st, "harbour");
+        st.sift(Some(Part::Clips));
+        assert!(matches!(st.results[st.selected].act, Act::Paste(_)));
+        st.cfg.feeds.clipboard = false;
+        assert!(!results(&st, "harbour").iter().any(|h| h.part() == Part::Clips));
+        let first = |st: &State, q: &str| results(st, q)[0].title.clone();
+        assert_eq!(first(&st, "empty re"), "Empty Recycle Bin");
+        assert_eq!(first(&st, "keep the"), "Keep the PC awake");
+        assert_eq!(first(&st, "show desk"), "Show desktop");
+        assert_eq!(first(&st, "light mode"), "Light mode");
+        assert!(!results(&st, "next track").iter().any(|h| h.title == "Next track"), "nothing is playing");
     }
     #[test]
     fn the_obvious_answer_comes_first() {
@@ -252,6 +327,11 @@ mod tests {
             }
         }
         let mut all: Vec<String> = PAGES.iter().map(|p| p.0.to_string()).collect();
+        // Those of the commands, which are named in one place and translated in another.
+        let own = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/search.rs")).unwrap();
+        let own = &own[own.find("let commands:").unwrap()..];
+        let own = &own[..own.find("\n    ];").unwrap()];
+        all.extend(own.lines().filter(|l| l.trim_start().starts_with(['('])).flat_map(|l| l[..l.find(", g::").or(l.find(", if st")).unwrap_or(l.len())].split('"').skip(1).step_by(2).map(str::to_string).collect::<Vec<_>>()));
         walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
         all.retain(|t| !t.contains("\").skip"));
         assert!(all.len() > 300);

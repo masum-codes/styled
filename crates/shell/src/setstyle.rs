@@ -37,8 +37,8 @@ fn style(text: &str, p: &Palette, corners: f32, solid: bool) -> String {
     for (name, value) in put {
         text = text.replace(name, &value);
     }
-    // Of the highlight that glides through the side menu.
-    format!("plate={}\ncorners={:.0}\n{}", argb(p.raised), (corners * 0.75).min(18.0), lines(&text))
+    // Of the highlight that glides through the side menu, and of what Windows paints in its accent.
+    format!("accent={}\non={}\nplate={}\ncorners={:.0}\n{}", p.accent.hex(), p.on_accent.hex(), argb(p.raised), (corners * 0.75).min(18.0), lines(&text))
 }
 
 /// The file as the styler asks for it: a name and a value on every line.
@@ -127,6 +127,22 @@ mod tests {
             assert!(a.contains("styleConstants[0]=OutRadius=14\n"));
             assert!(a.contains("styleConstants[1]=InRadius=1"));
         }
+    }
+    /// Puts one colour after the other on the Settings window that is open. Somebody has to look at it meanwhile.
+    #[test]
+    #[ignore = "changes the Settings window that is open"]
+    fn one_look_follows_the_other() {
+        let look = |accent, tint| Some(style(SETTINGS, &Palette::new(true, rgb(accent), tint), 14.0, false));
+        let say = |what: &str| std::fs::write(util::data_dir().join("now.txt"), what).unwrap();
+        styled_platform::still::layer(0, [0, 0, 1920, 1080], 0, vec![]);
+        for (accent, tint) in [(0x415bff, 0.3), (0xffb040, 0.6), (0x50d080, 0.3)] {
+            setstyle::SETTINGS.set(look(accent, tint), LIB);
+            say(&format!("{accent:x}"));
+            std::thread::sleep(std::time::Duration::from_millis(2500));
+        }
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        setstyle::end();
+        std::thread::sleep(std::time::Duration::from_secs(1));
     }
     #[test]
     fn targets_and_styles_are_counted() {

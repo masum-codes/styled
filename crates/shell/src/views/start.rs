@@ -40,30 +40,115 @@ fn results_height(st: &State) -> f32 {
     list + 12.0 + 20.0
 }
 
-/// Only the field, and under it what was found.
-pub const SPOT: f32 = 64.0;
+/// Only the field, and under it what was found: the kinds of it, and the best ones. The arrangement is that of the search
+/// of Flipside, https://github.com/blixfncs123-blip/Flipside (MIT).
+pub const SPOT: f32 = 58.0;
 /// The sign in front of the field: it can be moved by that while there are words in it.
-pub const GRIP: f32 = 56.0;
+pub const GRIP: f32 = 52.0;
+/// So many results stand below it.
+pub const SHOWN: usize = 6;
+const HIT: f32 = 54.0;
+const KINDS: f32 = 46.0;
 pub fn spot_size(st: &State, ctx: Ctx) -> (f32, f32) {
-    (740.0f32.min(ctx.w - 24.0), if searching(st) { SPOT + 14.0 + results_height(st) + PAD } else { SPOT })
+    let below = KINDS + st.found().len().clamp(1, SHOWN) as f32 * HIT + 10.0;
+    (620.0f32.min(ctx.w - 24.0), if searching(st) { SPOT + below } else { SPOT })
+}
+fn part_name(p: Part) -> &'static str {
+    match p {
+        Part::Apps => tr("Apps"),
+        Part::Windows => tr("Open windows"),
+        Part::Settings => tr("Settings"),
+        Part::Files => tr("Files"),
+        Part::Commands => tr("Commands"),
+        Part::Clips => tr("Clipboard"),
+        Part::Web => tr("Web"),
+    }
+}
+/// What Enter does with it.
+fn verb(h: &Hit) -> &'static str {
+    match (&h.act, h.part()) {
+        (Act::Copy(_), _) => tr("Copy"),
+        (_, Part::Clips) => tr("Paste"),
+        (_, Part::Web) => tr("Search"),
+        (_, Part::Commands) => tr("Run"),
+        _ => tr("Open"),
+    }
+}
+/// A picture of its own stays as it is, a sign gets a tile to stand on.
+fn face(ui: &mut Ui, h: &Hit, r: Rect) {
+    if let IconRef::Glyph(gl) = &h.icon {
+        ui.p.fill(r, r.w * 0.28, ui.c.raised);
+        ui.p.icon(*gl, r, r.h * 0.5, ui.c.text);
+    } else {
+        ui.picture(&h.icon, r);
+    }
 }
 pub fn spot(ui: &mut Ui) {
-    let c = ui.c;
+    const WORDS: f32 = 21.0;
+    let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
+    let wide = a.w;
     let top = a.cut_top(SPOT);
     let hint = tr("Search apps, files and the web");
     let s = ui.spot(top, hint, 0.0, Act::Field(Field::Search));
     s.role = Role::Field;
     s.glow = None;
-    let mut q = top.inset(22.0, 0.0);
-    ui.p.icon(g::SEARCH, q.cut_left(24.0), 20.0, c.dim);
-    q.cut_left(14.0);
-    ui.edit(q, Field::Search, hint, 20.0);
-    if searching(ui.st) {
-        ui.p.fill(rect(PAD, SPOT, ui.p.area().w - 2.0 * PAD, 1.0), 0.0, c.line);
-        a.cut_top(14.0);
-        a.cut_bottom(PAD);
-        results(ui, a.inset(PAD, 0.0));
+    let mut q = top.inset(20.0, 0.0);
+    ui.p.icon(g::SEARCH, q.cut_left(22.0), 20.0, c.dim);
+    q.cut_left(16.0);
+    let best = st.results.get(st.selected).filter(|_| searching(st));
+    if let Some(h) = best {
+        face(ui, h, q.cut_right(28.0).center(28.0, 28.0));
+        q.cut_right(12.0);
+        // What Enter will do stands behind the words, as long as they leave room for it.
+        let w = ui.p.measure(st.draft(Field::Search), WORDS, 400);
+        let what = format!("—  {}", verb(h));
+        if w + 14.0 + ui.p.measure(&what, 18.0, 400) < q.w {
+            ui.text(&what, rect(q.x + w + 12.0, q.y, q.w - w - 12.0, q.h), 18.0, 400, c.faint);
+        }
+    }
+    ui.edit(q, Field::Search, hint, WORDS);
+    if !searching(st) {
+        return;
+    }
+    ui.p.fill(rect(18.0, SPOT, wide - 36.0, 1.0), 0.0, c.line);
+    let mut kinds = a.cut_top(KINDS).inset(15.0, 10.5);
+    for p in st.parts() {
+        let (name, on) = (part_name(p), st.part == Some(p));
+        let r = kinds.cut_left(ui.p.measure(name, 12.5, 500) + 20.0);
+        kinds.cut_left(7.0);
+        ui.p.fill(r, 8.0, if on { c.accent } else { c.track });
+        ui.center(name, r, 12.5, 500, if on { c.on_accent } else { c.text });
+        ui.spot(r, name, 8.0, Act::Part(p)).role = Role::Radio(on);
+    }
+    let found = st.found();
+    if found.is_empty() {
+        return ui.center(tr("Nothing found"), a.cut_top(HIT), 13.5, 400, c.dim);
+    }
+    for i in found.into_iter().take(SHOWN) {
+        let h = &st.results[i];
+        let mut r = a.cut_top(HIT).inset(12.0, 1.0);
+        if i == st.selected {
+            ui.out.here = Some((r, 13.0, c.track));
+        }
+        let s = ui.spot(r, &format!("{}. {}", h.title, h.kind), 13.0, Act::Result(i));
+        s.role = Role::Radio(i == st.selected);
+        s.alt = more(h);
+        r.cut_left(12.0);
+        face(ui, h, r.cut_left(32.0).center(32.0, 32.0));
+        r.cut_left(12.0);
+        r.cut_right(14.0);
+        ui.text(&h.title, rect(r.x, r.y + 6.0, r.w, 21.0), 14.5, 500, c.text);
+        let sub = if h.sub.is_empty() { h.kind.to_string() } else { format!("{} · {}", h.kind, h.sub) };
+        ui.text(&sub, rect(r.x, r.y + 26.5, r.w, 17.0), 12.0, 400, c.dim);
+    }
+}
+/// The menu of a result.
+fn more(h: &Hit) -> Act {
+    match (&h.act, &h.icon) {
+        (Act::Launch(id), _) => Act::Open(What::Menu(Menu::StartApp(id.clone()))),
+        (_, IconRef::File(p)) => Act::Open(What::Menu(Menu::File(p.clone()))),
+        _ => Act::None,
     }
 }
 
@@ -195,11 +280,7 @@ fn results(ui: &mut Ui, mut a: Rect) {
         }
         let s = ui.spot(q, &format!("{}. {}", h.title, h.kind), 13.0, Act::Result(i));
         s.role = Role::Radio(i == st.selected);
-        s.alt = match (&h.act, &h.icon) {
-            (Act::Launch(id), _) => Act::Open(What::Menu(Menu::StartApp(id.clone()))),
-            (_, IconRef::File(p)) => Act::Open(What::Menu(Menu::File(p.clone()))),
-            _ => Act::None,
-        };
+        s.alt = more(h);
         let mut r = q.inset(10.0, 0.0);
         ui.picture(&h.icon, r.cut_left(30.0).center(28.0, 28.0));
         r.cut_left(12.0);
