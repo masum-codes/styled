@@ -195,6 +195,17 @@ pub enum Piece {
     Notifications,
     Clock,
 }
+/// What the frames of a game look like in the second bar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FpsLook {
+    #[default]
+    Plain,
+    /// Green, yellow or red.
+    Colour,
+    /// With a small curve of the last seconds.
+    Curve,
+}
 impl Piece {
     pub const ALL: [Piece; 16] = [
         Piece::App,
@@ -253,6 +264,9 @@ pub struct Top {
     pub over_full: bool,
     /// What it shows. That is not on the other bar then.
     pub items: Vec<Piece>,
+    /// How many frames a game shows in a second, and what that looks like. Only while there is a game.
+    pub frames: bool,
+    pub fps: FpsLook,
 }
 impl Top {
     /// Whether it ever leaves. Otherwise windows end below it.
@@ -286,7 +300,7 @@ impl Top {
 }
 impl Default for Top {
     fn default() -> Self {
-        Self { on: false, height: 32.0, width: 1.0, gap: None, background: true, hides: false, hides_full: false, over_full: true, items: vec![Piece::App, Piece::Weather, Piece::Wifi, Piece::Sound, Piece::Battery, Piece::Notifications, Piece::Clock] }
+        Self { on: false, height: 32.0, width: 1.0, gap: None, background: true, hides: false, hides_full: false, over_full: true, frames: false, fps: FpsLook::Plain, items: vec![Piece::App, Piece::Weather, Piece::Wifi, Piece::Sound, Piece::Battery, Piece::Notifications, Piece::Clock] }
     }
 }
 impl Config {

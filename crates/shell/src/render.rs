@@ -148,6 +148,15 @@ pub fn run(args: &[String]) -> Result<()> {
                 m.full = FullMark::Frame;
             }
         }
+        if let Some(f) = val("fps").and_then(|f| f.parse::<f32>().ok()) {
+            st.cfg.top.frames = true;
+            st.fps = (0..24).map(|i| f * (0.82 + 0.18 * (i as f32 * 1.3).sin() * (i as f32 * 0.5).cos())).chain([f]).collect();
+            st.cfg.top.fps = match val("look") {
+                Some("colour") => styled_core::config::FpsLook::Colour,
+                Some("curve") => styled_core::config::FpsLook::Curve,
+                _ => styled_core::config::FpsLook::Plain,
+            };
+        }
         if has("both") {
             for p in st.cfg.top.items.clone() {
                 st.cfg.put_on_bar(p, true);

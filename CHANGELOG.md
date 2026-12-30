@@ -6,6 +6,13 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
+## 1.0.15
+
+- The top bar can show how many frames a second a game runs at: *Top bar*, *Frames per second*. It is only there while a game is running, as a plain
+  number, with a colour, or with a small curve of the last seconds. Windows counts the frames, so nothing is put into the game. Games that run as
+  administrator or guard themselves against being looked at show no number.
+- With the *Background* of the top bar off, the dynamic island has its own size, height and place, too. It stayed as small as inside the bar.
+
 ## 1.0.14
 
 - The dynamic island stays over games and full-screen apps when *Always there* is on. A new switch below it, *Stay over games and full-screen apps*,

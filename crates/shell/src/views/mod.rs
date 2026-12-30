@@ -57,6 +57,8 @@ pub mod topic {
     pub const SPEECH: u32 = 1 << 26;
     /// Another second, for the widgets on the desktop.
     pub const SECOND: u32 = 1 << 27;
+    /// How smoothly the game runs.
+    pub const FRAMES: u32 = 1 << 28;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -152,7 +154,7 @@ pub fn topics(w: &What) -> u32 {
         What::Carried(_) => APPS | ICONS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
-        What::TopBar => CLOCK | NET | SOUND | POWER | WEATHER | NOTES | APPS | PRIVACY | VIEW | STATS | LIMITS | GITHUB | SCREEN | WALL | TRAY | ICONS | MEDIA,
+        What::TopBar => CLOCK | NET | SOUND | POWER | WEATHER | NOTES | APPS | PRIVACY | VIEW | STATS | LIMITS | GITHUB | SCREEN | WALL | TRAY | ICONS | MEDIA | FRAMES,
         What::Volume => PILL | SOUND | ICONS,
         What::Zones => PICK | VIEW,
         What::Dynamic => MEDIA | PLAYERS | TIMER | ICONS | CLOCK | VIEW | PILL | NOTES | PRIVACY | WEATHER | LISTS | AGENDA | SPEECH,

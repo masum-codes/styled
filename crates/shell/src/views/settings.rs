@@ -558,6 +558,14 @@ fn rows(l: &mut List, p: Page) {
                     }
                 }
                 l.button(tr("The usual place and size"), tr("Height, width and gap of the top bar"), tr("Reset to default"), Act::Set(Rc::new(|c| c.top.settle())));
+                l.section(tr("In games"));
+                l.toggle(tr("Frames per second"), tr("How smoothly the game runs. Only there while one is running"), t.frames, |c| c.top.frames ^= true);
+                if t.frames {
+                    l.pick(tr("What it looks like"), "", picks!(cfg.top.fps, top.fps; tr("Number") => FpsLook::Plain, tr("With colour") => FpsLook::Colour, tr("With curve") => FpsLook::Curve));
+                    if t.leaves() || !t.over_full {
+                        l.note(tr("In a full-screen game the top bar is hidden now. Turn on Stay over games, and off both switches for hiding, to see it there."));
+                    }
+                }
                 l.section(tr("On the top bar"));
                 l.note(tr("What you turn on here leaves the taskbar. To have it on both, turn it on under Taskbar as well."));
                 for p in Piece::ALL.into_iter().rev().filter(|p| *p != Piece::Battery || l.ui.st.battery.is_some()) {
@@ -587,7 +595,7 @@ fn rows(l: &mut List, p: Page) {
                 let part = |v: f32, r: (f32, f32)| (v - r.0) / (r.1 - r.0);
                 l.percent(tr("Size of everything in it"), "", part(cfg.island.size, Dynamic::SIZE), cfg.island.size, Slide::IsleSize);
                 l.percent(tr("Width"), "", part(cfg.island.width, Dynamic::WIDTH), cfg.island.width, Slide::IsleWidth);
-                let high = if cfg.docked() { tr("While the top bar is there, as high as fits in it") } else { "" };
+                let high = if cfg.docked() && cfg.top.background { tr("While the top bar is there, as high as fits in it") } else { "" };
                 l.percent(tr("Height"), high, part(cfg.island.height, Dynamic::HEIGHT), cfg.island.height, Slide::IsleHeight);
                 let (now, usual) = (&cfg.island, Dynamic::default());
                 if now.place.is_some() || (now.size, now.width, now.height) != (usual.size, usual.width, usual.height) {

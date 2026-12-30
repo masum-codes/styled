@@ -831,6 +831,8 @@ pub struct State {
     pub isle_under: bool,
     /// The top bar of the main screen has not made way for anything.
     pub top_here: bool,
+    /// Frames a second of the game that runs, the newest last.
+    pub fps: Vec<f32>,
     /// Whose volume that is; `None` for that of the computer.
     pub volume_of: Option<os::audio::Heard>,
     pub tray: Vec<os::tray::Icon>,
@@ -915,6 +917,17 @@ pub struct State {
 }
 
 impl State {
+    /// So many seconds are remembered.
+    pub const FRAMES: usize = 24;
+    /// What the game showed in the last second. After three without any there is no number.
+    pub fn add_frames(&mut self, n: f32) {
+        self.fps.push(n);
+        if self.fps.iter().rev().take(3).all(|f| *f == 0.0) && (self.fps.len() < 2 || self.fps.len() >= 3) {
+            self.fps.clear();
+        }
+        let over = self.fps.len().saturating_sub(Self::FRAMES);
+        self.fps.drain(..over);
+    }
     /// Whether the computer is kept from sleeping. That was asked for since it was started, or it is over.
     pub fn awake(&self) -> bool {
         self.cfg.general.awake != 0 && os::awake::same(self.cfg.general.awake, os::awake::started())
@@ -1005,6 +1018,7 @@ impl State {
             isle_full: false,
             isle_under: false,
             top_here: true,
+            fps: vec![],
             volume_of: None,
             tray: vec![],
             weather: None,
@@ -1217,6 +1231,11 @@ impl State {
         p.shadow = self.plain_shadow;
         p.over(b).shadow
     }
+    /// Whether the island lies in the second bar. Once that has made way, or is only signs and words without a background,
+    /// the island has the size and the place it has without the bar.
+    pub fn in_bar(&self) -> bool {
+        self.cfg.docked() && self.cfg.top.background && self.top_here
+    }
     pub fn attached(&self) -> bool {
         self.cfg.joined() && self.top_here
     }
@@ -1401,6 +1420,23 @@ impl State {
 mod tests {
     use super::*;
     #[test]
+    fn frames_go_when_none_come() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
+        st.add_frames(0.0);
+        assert!(st.fps.is_empty(), "a game that shows nothing has no number");
+        for _ in 0..40 {
+            st.add_frames(60.0);
+        }
+        assert_eq!(st.fps.len(), State::FRAMES);
+        st.add_frames(0.0);
+        assert_eq!(st.fps.last(), Some(&0.0), "it hangs for a moment");
+        st.add_frames(0.0);
+        st.add_frames(0.0);
+        assert!(st.fps.is_empty(), "it is minimised");
+        st.add_frames(30.0);
+        assert_eq!(st.fps, [30.0]);
+    }
+    #[test]
     fn the_island_has_its_own_size_without_the_top_bar() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
         (st.cfg.island.on, st.cfg.island.always, st.cfg.island.height) = (true, true, 1.5);
@@ -1410,6 +1446,12 @@ mod tests {
         assert_eq!(crate::views::dynamic::size(&st).1, st.cfg.top.height - 4.0, "in the bar it fits");
         st.top_here = false;
         assert_eq!(crate::views::dynamic::size(&st), alone, "the bar has made way");
+        assert!(!st.in_bar());
+        (st.top_here, st.cfg.top.background) = (true, true);
+        assert!(st.in_bar());
+        st.cfg.top.background = false;
+        assert!(!st.in_bar());
+        assert_eq!(crate::views::dynamic::size(&st), alone, "there is nothing it has to fit in");
     }
     #[test]
     fn a_second_screen_shows_what_is_on_it() {

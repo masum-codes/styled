@@ -39,6 +39,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
     Minute,
+    /// How many frames has the game shown?
+    Frames,
     Second,
     /// The next picture in the widget.
     Photo,
@@ -313,6 +315,8 @@ pub struct App {
     pub mate_told: Vec<(isize, i32, i32)>,
     /// The main screen has a maximised window on it.
     pub zoomed: bool,
+    /// The game whose frames are counted.
+    frames: Option<styled_platform::frames::Frames>,
     /// Screens with a maximised window, where only the Windows key brings the hidden bar.
     pub sealed: Vec<isize>,
     /// The screen where the pointer called the bar back.
@@ -488,6 +492,7 @@ impl App {
             moving: None,
             mate: None, mate_ear: None, mate_said: Default::default(), mate_took: false, mate_told: vec![],
             zoomed: false,
+            frames: None,
             sealed: vec![],
             revealed: None,
             called: None,
@@ -867,6 +872,7 @@ impl App {
                 };
                 let _ = self.to.stats.send(top);
             }
+            Tick::Frames => self.count_frames(),
             Tick::Pill => {
                 let now = Instant::now();
                 if !self.st.isle_open && self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
@@ -2389,6 +2395,52 @@ impl App {
         }
     }
 
+    fn known_game(&self, h: isize) -> bool {
+        let exe = self.st.wins.iter().find(|w| w.hwnd == h).map(|w| w.exe.to_lowercase()).unwrap_or_default();
+        exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe)
+    }
+    /// Which game's frames to count: the one in front, or else the one so far until it ends, or else any that is there.
+    fn find_game(&mut self, front: isize) {
+        let top = &self.st.cfg.top;
+        if !(top.on && top.frames) || self.run.hands_off {
+            self.frames = None;
+            self.no_frames();
+            return;
+        }
+        let own = &self.st.cfg.games.exes;
+        let sure = |w: &&wins::Win| wins::playing(w.hwnd, &w.exe) == wins::Playing::Game || own.iter().any(|e| w.exe.to_lowercase().ends_with(&e.to_lowercase()));
+        let ahead = self.st.wins.iter().find(|w| w.hwnd == front);
+        let game = ahead.filter(|w| sure(w) || self.frames.is_none() && wins::fullscreen(front).is_some() && wins::playing(front, &w.exe) == wins::Playing::Perhaps);
+        let game = game.or_else(|| self.st.wins.iter().filter(|_| self.frames.is_none()).find(sure));
+        let Some(pid) = game.map(|w| wins::pid(util::hwnd(w.hwnd))) else { return };
+        if pid == 0 || self.frames.as_ref().is_some_and(|f| f.pid == pid) {
+            return;
+        }
+        if let Some(f) = styled_platform::frames::Frames::of(pid) {
+            self.frames = Some(f);
+            self.no_frames();
+            self.count_frames();
+        }
+    }
+    fn no_frames(&mut self) {
+        self.cancel(Tick::Frames);
+        if !self.st.fps.is_empty() {
+            self.st.fps.clear();
+            self.dirty |= topic::FRAMES;
+        }
+    }
+    fn count_frames(&mut self) {
+        let Some(f) = self.frames.as_mut().filter(|f| f.alive()) else {
+            self.frames = None;
+            return self.no_frames();
+        };
+        if let Some(n) = f.read() {
+            self.st.add_frames(n);
+            self.dirty |= topic::FRAMES;
+        }
+        self.after(Tick::Frames, 1000);
+    }
+
     /// Step aside on screens where something covers everything; let go of the keys during games.
     pub fn look_around(&mut self) {
         self.settle_board();
@@ -2461,12 +2513,11 @@ impl App {
                 self.hand_back();
             }
         }
+        self.find_game(front);
         // The clipboard has the keyboard while it is open over a game, and that still goes on.
         let borrowed = self.game && (self.clips_show() || self.pasting.is_some());
         let game = self.st.cfg.games.step_aside && self.called.is_none() && !covered.is_empty() && (borrowed || {
-            let exe = self.st.wins.iter().find(|w| w.hwnd == front).map(|w| w.exe.to_lowercase()).unwrap_or_default();
-            let known = exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe);
-            wins::fullscreen(front).is_some() && known || wins::game_running()
+            wins::fullscreen(front).is_some() && self.known_game(front) || wins::game_running()
         });
         if game != self.game {
             self.game = game;

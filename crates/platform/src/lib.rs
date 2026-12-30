@@ -17,6 +17,7 @@ pub mod context;
 pub mod cursors;
 pub mod files;
 pub mod film;
+pub mod frames;
 pub mod coming;
 pub mod corners;
 pub mod compat;

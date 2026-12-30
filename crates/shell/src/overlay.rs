@@ -690,7 +690,7 @@ impl Overlay {
                 let from = st.cfg.top.begins();
                 let y = from + ((st.cfg.top.height + if joined { BULGE } else { 0.0 } - s.1) / 2.0).max(2.0);
                 // Without the bar it is where it is when there is none.
-                rect(((self.ctx.w - s.0) / 2.0).round(), if st.top_here { y } else { 8.0 }, s.0, s.1)
+                rect(((self.ctx.w - s.0) / 2.0).round(), if st.in_bar() { y } else { 8.0 }, s.0, s.1)
             }
             // Below the bar, if that is up there.
             None => rect(((self.ctx.w - s.0) / 2.0).round(), if st.cfg.bar.edge == Edge::Top && up < 60.0 { 76.0 + up } else { 8.0 }, s.0, s.1),

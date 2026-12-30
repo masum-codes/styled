@@ -116,7 +116,7 @@ dependencies = [
 
 [[package]]
 name = "styled-compose"
-version = "1.0.14"
+version = "1.0.15"
 dependencies = [
  "styled-motion",
  "styled-shapes",
@@ -127,7 +127,7 @@ dependencies = [
 
 [[package]]
 name = "styled-core"
-version = "1.0.14"
+version = "1.0.15"
 dependencies = [
  "serde",
  "serde_json",
@@ -137,7 +137,7 @@ dependencies = [
 
 [[package]]
 name = "styled-mate"
-version = "1.0.14"
+version = "1.0.15"
 dependencies = [
  "windows",
  "windows-core",
@@ -146,11 +146,11 @@ dependencies = [
 
 [[package]]
 name = "styled-motion"
-version = "1.0.14"
+version = "1.0.15"
 
 [[package]]
 name = "styled-platform"
-version = "1.0.14"
+version = "1.0.15"
 dependencies = [
  "serde",
  "serde_json",
@@ -163,14 +163,14 @@ dependencies = [
 
 [[package]]
 name = "styled-shapes"
-version = "1.0.14"
+version = "1.0.15"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "styled-shell"
-version = "1.0.14"
+version = "1.0.15"
 dependencies = [
  "serde",
  "serde_json",

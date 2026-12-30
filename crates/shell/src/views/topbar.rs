@@ -3,7 +3,7 @@ use super::bar::{self, battery_glyph, degrees, net_glyph, sky_glyph, volume_glyp
 use crate::state::*;
 use crate::ui::*;
 use styled_core::color::Color;
-use styled_core::config::{Island, Piece};
+use styled_core::config::{FpsLook, Island, Piece};
 use styled_core::date::minutes;
 use styled_core::i18n::{long_date, tr, weekday_short};
 use styled_core::{rect, Rect};
@@ -63,6 +63,7 @@ pub fn draw(ui: &mut Ui) {
             _ => {}
         }
     }
+    frames(ui, &mut sides);
     if st.cfg.on_top(Piece::App) {
         front(ui, sides[1]);
     }
@@ -126,6 +127,37 @@ fn quick(ui: &mut Ui, a: &mut Sides) {
     if !says.is_empty() {
         ui.text(&says, rect(r.x - 4.0, r.y, tw + 4.0, r.h), 12.0, 400, c.dim);
     }
+}
+/// How smoothly the game runs.
+fn frames(ui: &mut Ui, a: &mut Sides) {
+    let (st, c) = (ui.st, ui.c);
+    let Some(now) = st.fps.last().filter(|_| st.cfg.top.frames) else { return };
+    let says = format!("{now:.0}");
+    // The same room for every number of its length, or everything beside it would tremble.
+    let (nw, uw) = (ui.p.measure(&"0".repeat(says.len().max(2)), 13.0, 600), ui.p.measure("FPS", 10.5, 600));
+    let look = st.cfg.top.fps;
+    let lead = match look {
+        FpsLook::Plain => 0.0,
+        FpsLook::Colour => 13.0,
+        FpsLook::Curve => 42.0,
+    };
+    let col = if *now >= 55.0 { c.good } else if *now >= 30.0 { c.warn } else { c.bad };
+    let Some(r) = part(ui, a, lead + nw + 4.0 + uw, "FPS", says.clone(), Act::Open(What::Menu(Menu::Bar))) else { return };
+    match look {
+        FpsLook::Plain => {}
+        FpsLook::Colour => ui.p.circle(r.x + 3.5, r.cy(), 3.5, col),
+        FpsLook::Curve => {
+            let (w, h) = (36.0, 13.0);
+            let (least, most) = st.fps.iter().fold((f32::MAX, 1.0f32), |a, b| (a.0.min(*b), a.1.max(*b)));
+            // A little up and down is no mountain.
+            let (mid, span) = ((least + most) / 2.0, (most - least).max(most * 0.35));
+            let n = st.fps.len().max(2) - 1;
+            let v: Vec<_> = st.fps.iter().enumerate().map(|(i, f)| (r.x + w * i as f32 / n as f32, r.cy() - h * (f - mid) / span)).collect();
+            ui.p.along(&v, 1.6, col);
+        }
+    }
+    ui.text(&says, rect(r.x + lead, r.y, nw + 4.0, r.h), 13.0, 600, if look == FpsLook::Colour { col } else { c.text });
+    ui.text("FPS", rect(r.x + lead + nw + 4.0, r.y + 1.0, uw + 4.0, r.h), 10.5, 600, c.dim);
 }
 fn weather(ui: &mut Ui, a: &mut Sides) {
     let (st, c) = (ui.st, ui.c);

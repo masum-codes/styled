@@ -590,10 +590,72 @@ pub fn reaches(h: isize, monitor: isize, (l, t, r, b): (i32, i32, i32, i32)) -> 
 pub fn game_running() -> bool {
     unsafe { SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN) }
 }
+/// How sure it is that a window belongs to a game.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Playing {
+    Game,
+    /// Nothing speaks against it: it is one if it fills the screen and shows frames.
+    Perhaps,
+    No,
+}
+/// The windows that game engines make.
+const ENGINES: [&str; 14] = [
+    "grcwindow", "unrealwindow", "unitywndclass", "sdl_app", "glfw30", "lwjgl", "valve001", "cryengine", "crytek", "riotwindowclass", "godot", "yygamemakeryy", "engine_window", "w3dwindow",
+];
+/// Folders in which the shops put games.
+const SHOPS: [&str; 8] = ["\\steamapps\\common\\", "\\epic games\\", "\\xboxgames\\", "\\gog galaxy\\games\\", "\\gog games\\", "\\ea games\\", "\\riot games\\", "\\ubisoft game launcher\\games\\"];
+/// Programs that fill the screen or stand in such a folder, and are no games.
+const OTHERS: [&str; 35] = [
+    "brave", "chrome", "msedge", "msedgewebview2", "firefox", "opera", "opera_gx", "vivaldi", "arc", "zen", "librewolf", "vlc", "mpc-hc64", "mpc-be64", "mpv", "potplayermini64", "microsoft.media.player", "video.ui", "powerpnt", "obs64",
+    "wallpaper32", "wallpaper64", "ui32", "epicgameslauncher", "epicwebhelper", "steam", "steamwebhelper", "ealauncher", "riotclientux", "riot client", "blender", "discord", "explorer", "code", "photos",
+];
+/// `exe` is a full path in small letters, `listed` are such paths of games that Windows knows.
+fn playing_of(exe: &str, class: &str, listed: &[String]) -> Playing {
+    let (folder, file) = exe.rsplit_once('\\').unwrap_or(("", exe));
+    let name = file.strip_suffix(".exe").unwrap_or(file);
+    if exe.is_empty() || OTHERS.contains(&name) || folder.contains("\\windows\\") {
+        return Playing::No;
+    }
+    // What Windows knows is often only the launcher, and the game is another program somewhere below it. A folder such
+    // as Downloads or Program Files has much else below it.
+    let below = |l: &String| {
+        l.rsplit_once('\\').is_some_and(|(home, _)| {
+            let shared = ["downloads", "desktop", "documents", "program files", "program files (x86)", "programs", "games", "local", "roaming", "bin"];
+            let last = home.rsplit('\\').next().unwrap_or("");
+            home.matches('\\').count() >= 1 && !shared.contains(&last) && exe.strip_prefix(home).is_some_and(|r| r.starts_with('\\'))
+        })
+    };
+    let engine = ENGINES.iter().any(|e| class.to_lowercase().starts_with(e));
+    if engine || SHOPS.iter().any(|s| exe.contains(s)) || listed.iter().any(|l| l == exe || below(l)) {
+        Playing::Game
+    } else {
+        Playing::Perhaps
+    }
+}
+/// Whether a window belongs to a game. `exe` is the program it comes from.
+pub fn playing(h: isize, exe: &str) -> Playing {
+    /// A game started for the first time joins the list of Windows a moment later.
+    const AGAIN: Duration = Duration::from_secs(5);
+    thread_local!(static KNOWN: RefCell<HashMap<isize, (String, Playing, Instant)>> = RefCell::default());
+    KNOWN.with_borrow_mut(|known| {
+        if let Some(k) = known.get(&h).filter(|k| k.0 == exe && (k.1 != Playing::Perhaps || k.2.elapsed() < AGAIN)) {
+            return k.1;
+        }
+        if known.len() > 200 {
+            known.clear();
+        }
+        let is = playing_of(&exe.to_lowercase(), &class(hwnd(h)), &games_seen());
+        known.insert(h, (exe.into(), is, Instant::now()));
+        is
+    })
+}
+const LIST: &str = r"System\GameConfigStore\Children";
+fn games_seen() -> Vec<String> {
+    reg_keys(HKEY_CURRENT_USER, LIST).iter().filter_map(|k| reg_text(HKEY_CURRENT_USER, &format!("{LIST}\\{k}"), "MatchedExeFullPath")).map(|p| p.to_lowercase()).collect()
+}
 /// Windows keeps a list of the games it has seen, for its Game Bar and Game Mode. It knows those that come from no shop
 /// and those that fill the screen with an ordinary window. `exe` is a full path in small letters.
 pub fn listed_game(exe: &str) -> bool {
-    const LIST: &str = r"System\GameConfigStore\Children";
     /// A game started for the first time may join the list a moment later, so a no is asked about again.
     const AGAIN: Duration = Duration::from_secs(5);
     thread_local!(static LAST: RefCell<(String, bool, Option<Instant>)> = const { RefCell::new((String::new(), false, None)) });
@@ -602,7 +664,7 @@ pub fn listed_game(exe: &str) -> bool {
     }
     LAST.with_borrow_mut(|last| {
         if last.0 != exe || !last.1 && last.2.is_none_or(|t| t.elapsed() > AGAIN) {
-            let yes = reg_keys(HKEY_CURRENT_USER, LIST).iter().any(|k| reg_text(HKEY_CURRENT_USER, &format!("{LIST}\\{k}"), "MatchedExeFullPath").is_some_and(|p| p.to_lowercase() == exe));
+            let yes = games_seen().iter().any(|p| p == exe);
             *last = (exe.into(), yes, Some(Instant::now()));
         }
         last.1
@@ -879,6 +941,29 @@ mod tests {
         assert!(!all.is_empty());
         for p in all {
             assert!(listed_game(&p.to_lowercase()), "{p}");
+        }
+    }
+    #[test]
+    fn a_game_below_its_launcher_is_one() {
+        let seen = [r"c:\users\me\appdata\local\fivem\fivem.exe".to_string(), r"c:\users\me\downloads\small.exe".to_string()];
+        let is = |exe: &str, class: &str| playing_of(exe, class, &seen);
+        assert_eq!(is(r"c:\users\me\appdata\local\fivem\fivem.app\data\cache\subprocess\fivem_b3889_gtaprocess.exe", "x"), Playing::Game);
+        assert_eq!(is(r"d:\else\gta5.exe", "grcWindow"), Playing::Game);
+        assert_eq!(is(r"d:\steamapps\common\some\some.exe", "x"), Playing::Game);
+        assert_eq!(is(r"c:\users\me\downloads\other\tool.exe", "x"), Playing::Perhaps, "that folder has everything in it");
+        assert_eq!(is(r"c:\users\me\appdata\local\fivemore\a.exe", "x"), Playing::Perhaps);
+        assert_eq!(is(r"c:\program files\brave\brave.exe", "Chrome_WidgetWin_1"), Playing::No);
+        assert_eq!(is(r"d:\steamapps\common\wallpaper_engine\wallpaper64.exe", "x"), Playing::No);
+        assert_eq!(is("", "UnityWndClass"), Playing::No);
+    }
+    #[test]
+    #[ignore = "looks at the windows that are open"]
+    fn games_that_are_open() {
+        for w in Lister::default().list().iter().filter(|w| playing(w.hwnd, &w.exe) == Playing::Game) {
+            let mut f = crate::frames::Frames::of(pid(hwnd(w.hwnd))).unwrap();
+            f.read();
+            std::thread::sleep(Duration::from_secs(1));
+            println!("game {} {:?} full {:?}", w.exe.rsplit('\\').next().unwrap(), f.read(), fullscreen(w.hwnd).is_some());
         }
     }
     #[test]
