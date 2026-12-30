@@ -6,6 +6,24 @@ those who use Styled: what they will notice, in plain words.
 Up to 0.9.33 Styled was called Smooth, so older entries say so. Everything up to 0.5.0 is the work of the original
 [Smooth](https://github.com/fursonek/smooth) project; what follows is by Masum.
 
+## 1.0.14
+
+- The dynamic island stays over games and full-screen apps when *Always there* is on. A new switch below it, *Stay over games and full-screen apps*,
+  turns that off. In a game it is only there to look at, so it takes no clicks. Games that use *exclusive* full screen let nothing over them.
+- The bar at the top stays over games and full-screen apps, too, unless one of its two switches for hiding is on. It has the same new switch.
+- The settings have a page each for the taskbar, the top bar and the dynamic island. They were all on one page called *Bar*.
+- The clock, weather, Wi-Fi, sound, network and every other part can be on the taskbar, on the top bar, on both or on neither. Each bar's page has its
+  own switches.
+- The Windows key in a game brings your pointer along with the bar. Click beside the bar, press Escape or leave the mouse alone for a few
+  seconds, and the game has everything back.
+- An app that is already running and minimised, or behind a game, comes up when it is chosen in the search or in Start. Some only stayed where they were.
+- The icons of open apps can have a frame of corners around them that tells an open, a maximised and a minimised window apart, with little signs for
+  several windows, notifications, pinned apps and the app in front. Shape, size, distance, signs and colours are under *Taskbar*, *Marks of open
+  apps*. The short line below the icon stays the usual one.
+- With the top bar on, the dynamic island goes back to its own size and height whenever that bar has made way. It stayed as small as inside the bar.
+- The clipboard list misses less: it waits for programs that are slow to hand over, takes much longer texts, and picks up what the clipboard history
+  of Windows has and it does not. What password managers mark as secret still stays out, and what you deleted does not come back.
+
 ## 1.0.13
 
 - The search in the middle of the screen has a new arrangement, and finds more: windows that are open, what you copied before, and commands such as

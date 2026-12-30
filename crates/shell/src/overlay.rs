@@ -216,6 +216,8 @@ pub struct Overlay {
     unseen: bool,
     /// Something is full screen here, and the edge belongs to it.
     kept_off: bool,
+    /// All of the screen is ours for a moment, so that the pointer is one that can be seen.
+    whole: bool,
     /// The edge does not call the bar.
     sealed: bool,
     hide_at: Option<Instant>,
@@ -306,6 +308,7 @@ impl Overlay {
             alone: false,
             unseen: false,
             kept_off: false,
+            whole: false,
             sealed: false,
             hide_at: None,
         };
@@ -685,7 +688,9 @@ impl Overlay {
             // In the second bar. What is higher hangs out of it.
             None if st.cfg.docked() => {
                 let from = st.cfg.top.begins();
-                rect(((self.ctx.w - s.0) / 2.0).round(), from + ((st.cfg.top.height + if joined { BULGE } else { 0.0 } - s.1) / 2.0).max(2.0), s.0, s.1)
+                let y = from + ((st.cfg.top.height + if joined { BULGE } else { 0.0 } - s.1) / 2.0).max(2.0);
+                // Without the bar it is where it is when there is none.
+                rect(((self.ctx.w - s.0) / 2.0).round(), if st.top_here { y } else { 8.0 }, s.0, s.1)
             }
             // Below the bar, if that is up there.
             None => rect(((self.ctx.w - s.0) / 2.0).round(), if st.cfg.bar.edge == Edge::Top && up < 60.0 { 76.0 + up } else { 8.0 }, s.0, s.1),
@@ -831,6 +836,9 @@ impl Overlay {
     fn mask(&mut self, st: &State) {
         let k = self.scale;
         let mut v: Vec<_> = vec![];
+        if self.whole {
+            v.push((0, 0, self.m.w, self.m.h, 0));
+        }
         if self.side != Side::Here && !self.kept_off && !self.sealed {
             // A thread at the edge brings the bar back.
             let strip = (2.0 * k).round().max(2.0) as i32;
@@ -1030,6 +1038,17 @@ impl Overlay {
             self.mask(st);
         }
         new
+    }
+    pub fn take_whole(&mut self, st: &State, on: bool) {
+        if std::mem::replace(&mut self.whole, on) != on {
+            self.mask(st);
+        }
+    }
+    /// The island stays over what is full screen, even if that has put itself on top.
+    pub fn keep_over(&self, front: isize, top: bool) {
+        if top || self.isle.is_some() && styled_platform::wins::lies_over(front, self.show) {
+            self.raise();
+        }
     }
     /// The pointer touches the edge where the bar is hidden: answer at once.
     pub fn touched(&mut self, st: &State, motion: Motion, x: f32) {

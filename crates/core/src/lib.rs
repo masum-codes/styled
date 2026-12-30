@@ -36,7 +36,7 @@ pub mod tray_menu;
 pub mod usage;
 pub mod zones;
 
-pub use styled_shapes::{color, geom, rect, Rect};
+pub use styled_shapes::{around, color, geom, rect, Rect};
 
 /// The one place the product name lives.
 pub const APP: &str = "Styled";

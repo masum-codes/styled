@@ -79,7 +79,7 @@ impl App {
         let editing = shot && self.st.wins.iter().any(|w| w.hwnd == front && is_shot(&w.exe, None));
         if let Some(old) = self.sketch.take().filter(|_| editing) {
             if self.st.stash.items.first().is_some_and(|i| i.id == old && !i.pinned && i.kind != c.kind) {
-                let gone = self.st.stash.remove(old);
+                let gone = self.st.stash.remove(old, util::now());
                 self.forget_pictures(gone);
             }
         }
@@ -95,6 +95,34 @@ impl App {
         } else if let Some(p) = c.small.filter(|_| shot) {
             self.offer(id, p);
         }
+    }
+    /// Have a look at what the history of Windows has.
+    pub fn ask_windows(&self) {
+        if self.st.cfg.feeds.clipboard && !self.run.hands_off {
+            let _ = self.to.past.send(self.st.stash.seen);
+        }
+    }
+    /// It had this. What is not here yet comes in where it belongs, without a word.
+    pub fn missed(&mut self, v: Vec<(Copied, i64)>, till: i64) {
+        if !self.st.cfg.feeds.clipboard {
+            return;
+        }
+        let mut gone = vec![];
+        for (c, at) in v {
+            let of_code = |t: &String| self.st.code.as_ref().is_some_and(|c| *t == c.digits);
+            if matches!(&c.kind, StashKind::Text(t) if of_code(t)) {
+                continue;
+            }
+            let path = match &c.kind {
+                StashKind::Image(p) => Some(p.clone()),
+                _ => None,
+            };
+            gone.extend(self.st.stash.missed(c.kind, at, c.picture).unwrap_or(path.into_iter().collect()));
+        }
+        // The file of a picture that is in the list already may be the same one.
+        gone.retain(|p| !self.st.stash.items.iter().any(|i| matches!(&i.kind, StashKind::Image(q) if q == p)));
+        self.st.stash.seen = self.st.stash.seen.max(till);
+        self.forget_pictures(gone);
     }
     pub fn keep(&mut self, k: StashKind) {
         self.keep_as(k, None);
@@ -174,6 +202,7 @@ impl App {
         self.st.sort = Sort::All;
         self.sort_clips(Sort::All);
         self.want_faces();
+        self.ask_windows();
     }
     pub fn sort_clips(&mut self, s: Sort) {
         // Words for one kind of thing are of no use for another, and GIPHY need not know them.

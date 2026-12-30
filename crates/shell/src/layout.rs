@@ -56,8 +56,8 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
-    // What the second bar shows is not shown twice, and nothing may be left of the status.
-    items.retain(|i| !(matches!(i.kind, Island::Tray | Island::Status) && i.w <= 0.0) && !st.cfg.island_on_top(i.kind));
+    // What the second bar shows is not shown twice unless that is wanted, and nothing may be left of the status.
+    items.retain(|i| !(matches!(i.kind, Island::Tray | Island::Status) && i.w <= 0.0) && !st.cfg.moved_up(i.kind));
     // A pill without news is not missed, unless a panel is to grow out of it.
     let silent = !st.cfg.bar.greeting && matches!(st.pill(), Pill::Idle) && grown.is_none_or(|g| g.0 != Island::Pill);
     items.retain(|i| i.kind != Island::Pill || !silent);
@@ -290,6 +290,14 @@ mod tests {
         st.cfg.bar.order.push(Island::Cpu);
         assert!(has(&st, &mut ctx, Island::Status) && has(&st, &mut ctx, Island::Notifications) && !has(&st, &mut ctx, Island::Cpu), "only what was chosen");
         assert_eq!(crate::views::bar::quick_here(&st)[..2], [false, true]);
+        st.cfg.put_on_bar(Piece::Cpu, true);
+        st.cfg.put_on_bar(Piece::Wifi, true);
+        assert!(has(&st, &mut ctx, Island::Cpu) && crate::views::bar::quick_here(&st)[..2] == [true, true], "in both, if somebody wants that");
+        for p in [Piece::Wifi, Piece::Sound, Piece::Battery, Piece::Weather, Piece::Clock] {
+            st.cfg.put_on_bar(p, false);
+        }
+        assert!(!has(&st, &mut ctx, Island::Status), "or none of it");
+        st.cfg.bar.without.clear();
         // What opens from it opens below it, and all of it can be seen.
         let from = rect(1800.0, 3.0, 110.0, 26.0);
         let r = below(&st, ctx, from, (400.0, 2000.0));

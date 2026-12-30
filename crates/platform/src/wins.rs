@@ -31,6 +31,7 @@ pub struct Win {
     pub exe: String,
     pub pid: u32,
     pub minimized: bool,
+    pub maximized: bool,
     pub monitor: isize,
 }
 
@@ -160,7 +161,7 @@ impl Lister {
                     o
                 });
                 let monitor = unsafe { MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST).0 as isize };
-                Some(Win { hwnd: id(h), title: t, aumid: o.aumid, exe: o.exe, pid: o.pid, minimized: unsafe { IsIconic(h).as_bool() }, monitor })
+                Some(Win { hwnd: id(h), title: t, aumid: o.aumid, exe: o.exe, pid: o.pid, minimized: unsafe { IsIconic(h).as_bool() }, maximized: unsafe { IsZoomed(h).as_bool() }, monitor })
             })
             .collect();
         let live: std::collections::HashSet<isize> = out.iter().map(|w| w.hwnd).collect();
@@ -208,6 +209,26 @@ pub fn pid(h: HWND) -> u32 {
 /// The screen it is on, or is nearest to.
 pub fn monitor_of(h: isize) -> isize {
     unsafe { MonitorFromWindow(hwnd(h), MONITOR_DEFAULTTONEAREST).0 as isize }
+}
+/// Whether `h` lies somewhere above `other`.
+pub fn lies_over(h: isize, other: isize) -> bool {
+    unsafe extern "system" fn add(w: HWND, l: LPARAM) -> BOOL {
+        unsafe { (*(l.0 as *mut Vec<isize>)).push(id(w)) };
+        true.into()
+    }
+    // All at once: going from one to the next, those that change places meanwhile lead astray.
+    let mut all: Vec<isize> = Vec::with_capacity(512);
+    unsafe {
+        let _ = EnumWindows(Some(add), LPARAM(&mut all as *mut _ as isize));
+    }
+    let at = |h: isize| all.iter().position(|w| *w == h);
+    at(h).zip(at(other)).is_some_and(|(a, b)| a < b)
+}
+/// Put `h` right below `other`. One that keeps itself on top no longer does then, unless `other` does as well.
+pub fn put_below(h: isize, other: isize) {
+    unsafe {
+        let _ = SetWindowPos(hwnd(h), Some(hwnd(other)), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    }
 }
 pub fn exists(h: isize) -> bool {
     unsafe { IsWindow(Some(hwnd(h))).as_bool() }
@@ -858,6 +879,27 @@ mod tests {
         assert!(!all.is_empty());
         for p in all {
             assert!(listed_game(&p.to_lowercase()), "{p}");
+        }
+    }
+    #[test]
+    fn which_of_two_windows_is_on_top() {
+        unsafe {
+            // Neither is ever shown.
+            let new = || CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, windows::core::w!("STATIC"), None, WS_POPUP, 0, 0, 9, 9, None, None, None, None).unwrap();
+            let (a, b) = (new(), new());
+            // The first window of a thread owns one for typing, and without the last of these that holds it back.
+            let top = |h: HWND| SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER).unwrap();
+            top(a);
+            top(b);
+            assert!(lies_over(id(b), id(a)) && !lies_over(id(a), id(b)));
+            top(a);
+            assert!(lies_over(id(a), id(b)) && !lies_over(id(b), id(a)));
+            // A game on top, and a usual window that was called.
+            SetWindowPos(b, Some(HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE).unwrap();
+            assert!(lies_over(id(a), id(b)));
+            put_below(id(a), id(b));
+            assert!(lies_over(id(b), id(a)));
+            let _ = (DestroyWindow(a), DestroyWindow(b));
         }
     }
     #[test]

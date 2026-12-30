@@ -5,8 +5,9 @@ use crate::ui::*;
 use styled_compose::painter::Shared;
 use styled_compose::Align;
 use styled_core::agents::Phase;
+use styled_core::around::{Shape, Tells};
 use styled_core::color::{Color, Palette};
-use styled_core::config::{Ai, Badge, Count, Detail, DiskShows, Edge, Island, Piece};
+use styled_core::config::{Ai, Badge, Count, Detail, DiskShows, Edge, FullMark, Island, MarkSize, MarkStyle, Piece, Sign};
 use styled_core::date::{countdown, minutes, span, Date};
 use styled_core::feeds::Sky;
 use styled_core::i18n::{plural, tr, weekday_short};
@@ -103,9 +104,9 @@ pub fn inline(ui: &mut Ui, i: Island, r: Rect) {
     }
     island(&mut Flow { ui: Some(ui), sh, c, x: r.x, h: r.h, tight: true }, st, ctx, i);
 }
-/// Which of the network, the sound and the battery are left for this bar.
+/// Which of the network, the sound and the battery are on this bar.
 pub fn quick_here(st: &State) -> [bool; 3] {
-    [!st.cfg.on_top(Piece::Wifi), !st.cfg.on_top(Piece::Sound), st.battery.is_some() && !st.cfg.on_top(Piece::Battery)]
+    [st.cfg.on_bar(Piece::Wifi), st.cfg.on_bar(Piece::Sound), st.battery.is_some() && st.cfg.on_bar(Piece::Battery)]
 }
 
 /// What an island says, in words.
@@ -325,7 +326,7 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
     let glyph = if st.cfg.bar.edge == Edge::Bottom && f.h >= H { g::UP } else { g::DOWN };
     f.add(32.0, |ui, r| {
         let q = r.center(32.0, 32.0);
-        ui.out.sprites.push(Sprite { key: "arrow".into(), r: q, draw: Drawn::Arrow(glyph), magnify: false });
+        ui.out.sprites.push(Sprite { key: "arrow".into(), r: q, draw: Drawn::Arrow(glyph), magnify: false, over: 0.0 });
         let s = ui.spot(q, tr("Tray icons"), 11.0, Act::Toggle(What::Widget(Island::Tray)));
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.tip = st.cfg.bar.labels.then(|| tr("Tray icons").into());
@@ -342,7 +343,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Tray => return tray(f, st, ctx),
         Island::Status => {
             let here = quick_here(st);
-            let (sky, clock) = (st.weather.as_ref().filter(|_| !st.cfg.on_top(Piece::Weather)), !st.cfg.on_top(Piece::Clock));
+            let (sky, clock) = (st.weather.as_ref().filter(|_| st.cfg.on_bar(Piece::Weather)), st.cfg.on_bar(Piece::Clock));
             if sky.is_none() && !clock && here == [false; 3] {
                 return;
             }
@@ -578,12 +579,15 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     f.gap(5.0);
     f.add(SLOT, |ui, r| {
         let a = r.center(36.0, 32.0);
-        ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark(ui.st.icon_colour()), magnify: true });
+        ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark(ui.st.icon_colour()), magnify: true, over: 0.0 });
         let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
         s.alt = Act::Open(What::Menu(Menu::Start));
         s.pic = Some(START.into());
     });
     let tasks = st.tasks_on(ctx.monitor);
+    let framed = st.cfg.bar.marks.style == MarkStyle::Frame;
+    // Who has something in the list of notifications, as often as that.
+    let news: Vec<String> = if framed && st.cfg.bar.marks.news != Sign::Nothing { st.notes.iter().map(|n| st.sender(n)).collect() } else { vec![] };
     let n = tasks.len().min(ctx.apps);
     for t in &tasks[..n] {
         f.add(SLOT, |ui, r| {
@@ -597,7 +601,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.tip = st.cfg.bar.labels.then(|| name.clone());
             s.drag = Some(t.id.clone());
             s.pic = s.drag.clone();
-            let icon = rect(r.cx() - icon / 2.0, r.cy() - icon / 2.0 - 1.0, icon, icon);
+            let icon = rect(r.cx() - icon / 2.0, r.cy() - icon / 2.0 - if framed { 0.0 } else { 1.0 }, icon, icon);
             let key = st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id);
             // Something held over it for a moment goes in with it.
             if st.into.as_ref() == Some(&t.id) {
@@ -610,8 +614,12 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 Some(b) => Drawn::Icon(b, 1.0),
                 None => Drawn::Letter(name),
             };
-            ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
-            if !t.windows.is_empty() {
+            ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true, over: 0.0 });
+            if framed {
+                let of = |app: &str| news.iter().filter(|n| *n == app).count();
+                let news = if folder { st.in_folder(&t.id, ctx.monitor).iter().map(|t| of(&t.id)).sum() } else { of(&t.id) };
+                around(ui, t, icon, on, alert, news);
+            } else if st.cfg.bar.marks.style == MarkStyle::Line && !t.windows.is_empty() {
                 let w = if on {
                     16.0
                 } else if t.windows.len() > 1 {
@@ -626,7 +634,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 } else {
                     c.faint
                 };
-                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(r.cx() - w / 2.0, r.bottom() - 6.0, w, 3.4), draw: Drawn::Dot(col), magnify: false });
+                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(r.cx() - w / 2.0, r.bottom() - 6.0, w, 3.4), draw: Drawn::Dot(col), magnify: false, over: 0.0 });
             }
         });
     }
@@ -638,6 +646,63 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         });
     }
     f.gap(5.0);
+}
+
+/// The marks around an icon: what its windows are like, and the little signs at its sides.
+fn around(ui: &mut Ui, t: &styled_core::tasks::Task, icon: Rect, on: bool, alert: bool, news: usize) {
+    let (st, c) = (ui.st, ui.c);
+    let m = &st.cfg.bar.marks;
+    let own = |s: &str, usual: Color| Color::parse(s).unwrap_or(usual);
+    let quiet = own(&m.others, styled_core::color::rgb(if c.dark { 0xaeaeae } else { 0x787878 }));
+    let front = own(&m.colour, c.accent);
+    let col = match (alert, on) {
+        (true, _) => c.warn,
+        (_, true) => front,
+        _ => quiet,
+    };
+    let wins: Vec<_> = t.windows.iter().filter_map(|h| st.wins.iter().find(|w| w.hwnd == *h)).collect();
+    let down = |w: &&&styled_platform::wins::Win| w.minimized;
+    let rests = if m.any_down { wins.iter().any(|w| down(&w)) } else { wins.iter().all(|w| down(&w)) };
+    let tells = if wins.is_empty() {
+        Tells::Nothing
+    } else if rests && !on {
+        Tells::Down
+    } else {
+        let full = m.full != FullMark::Same && wins.iter().find(|w| !w.minimized).is_some_and(|w| w.maximized);
+        Tells::Open { joined: m.joined, full, all: full && m.full == FullMark::Frame }
+    };
+    let away = m.distance.min(m.range(MarkSize::Distance, icon.w).1);
+    let side = icon.w + 2.0 * away + m.thick;
+    let shape = Shape { side, radius: m.radius, bend: m.bend, leg: m.leg, line: m.line };
+    let thick = if m.bold && on { m.thick + 1.0 } else { m.thick };
+    let wide = side + 6.0;
+    ui.out.sprites.push(Sprite { key: format!("around:{}", t.id), r: icon.center(wide, wide), draw: Drawn::Around(shape.marks(tells, thick, m.faint, col)), magnify: true, over: (wide - icon.h) / 2.0 });
+    let mut signs = vec![];
+    let mut sign = |s: Sign, (x, y): (f32, f32), n: usize, col: Color| {
+        if s != Sign::Nothing {
+            // A number is larger, and must not reach the next icon or the edge of the bar.
+            let far = if s == Sign::Number { (side / 2.0).min(14.0) } else { side / 2.0 };
+            signs.push(Mark { sign: s, at: (x * far, y * far), size: (m.thick * 2.0 + 1.0).clamp(4.0, 7.0), n, col });
+        }
+    };
+    let n = t.windows.len();
+    if n > 1 {
+        sign(m.several, (-1.0, 0.0), n, quiet);
+    }
+    if news > 0 {
+        sign(m.news, (1.0, 0.0), news, st.dye(Dye::Bell));
+    }
+    if n == 0 {
+        // A number says nothing here, nor below.
+        sign(if m.pinned == Sign::Number { Sign::Dot } else { m.pinned }, (0.0, -1.0), 0, quiet);
+    }
+    if on {
+        sign(if m.front == Sign::Number { Sign::Dot } else { m.front }, (0.0, 1.0), 0, front);
+    }
+    if !signs.is_empty() {
+        let r = icon.center(48.0, 44.0);
+        ui.out.sprites.push(Sprite { key: format!("signs:{}", t.id), r, draw: Drawn::Signs(signs), magnify: true, over: (r.h - icon.h) / 2.0 });
+    }
 }
 
 /// What an agent is up to.

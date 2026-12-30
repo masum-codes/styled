@@ -1,6 +1,7 @@
 //! A small vocabulary for drawing interface: rounded boxes, text, icons, rings, charts.
 //! All coordinates are device-independent pixels.
 use crate::gfx::Gfx;
+use styled_shapes::around::{part, Around};
 use styled_shapes::color::Color;
 use styled_shapes::{rect, Rect};
 use std::cell::RefCell;
@@ -339,6 +340,39 @@ impl<'a> Painter<'a> {
             build(&s);
             s.Close().ok()?;
             Some(g)
+        }
+    }
+    /// A line through all of these, with round ends.
+    pub fn along(&self, v: &[(f32, f32)], width: f32, col: Color) {
+        let [first, rest @ ..] = v else { return };
+        let g = self.path(|s| unsafe {
+            s.BeginFigure(v2(first.0, first.1), D2D1_FIGURE_BEGIN_HOLLOW);
+            s.AddLines(&rest.iter().map(|p| v2(p.0, p.1)).collect::<Vec<_>>());
+            s.EndFigure(D2D1_FIGURE_END_OPEN);
+        });
+        if let (Some(g), Some(b)) = (g, self.brush(col)) {
+            unsafe { self.dc.DrawGeometry(&g, &b, width, &self.gfx.shared.round) }
+        }
+    }
+    /// The marks around a picture, as they are at rest, in the middle of `r`.
+    pub fn around(&self, a: &Around, r: Rect) {
+        let half = a.shape.half();
+        for (of, seen) in [(a.low, a.seen.0), (a.high, a.seen.1)] {
+            // Both sides as one where they meet, so that nothing is drawn twice.
+            let right: Vec<_> = part(&half, of).into_iter().map(|p| (p.0 - a.shape.side / 2.0 + r.cx(), p.1 - a.shape.side / 2.0 + r.cy())).collect();
+            let left: Vec<_> = right.iter().map(|p| (2.0 * r.cx() - p.0, p.1)).collect();
+            let col = a.col.alpha(a.col.a * seen);
+            if seen <= 0.0 || right.is_empty() {
+                continue;
+            }
+            if of.0 <= 0.0 {
+                self.along(&left.iter().rev().chain(&right[1..]).copied().collect::<Vec<_>>(), a.thick, col);
+            } else if of.1 >= 1.0 {
+                self.along(&right.iter().chain(left.iter().rev().skip(1)).copied().collect::<Vec<_>>(), a.thick, col);
+            } else {
+                self.along(&right, a.thick, col);
+                self.along(&left, a.thick, col);
+            }
         }
     }
     /// An arc from twelve o'clock, clockwise; `from` and `to` in 0..=1.

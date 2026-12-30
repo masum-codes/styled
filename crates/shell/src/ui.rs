@@ -4,7 +4,9 @@ use styled_platform::audio::Of;
 use crate::state::*;
 use styled_compose::parts::Busy;
 use styled_compose::{Align, Bitmap, Painter, TextStyle};
-use styled_core::color::{Color, Palette};
+use styled_core::around::Around;
+use styled_core::color::{rgb, Color, Palette};
+use styled_core::config::Sign;
 use styled_core::{rect, Rect};
 use std::rc::Rc;
 
@@ -155,6 +157,45 @@ pub struct Sprite {
     pub draw: Drawn,
     /// Grows when the pointer comes near.
     pub magnify: bool,
+    /// So far beyond the picture it belongs to it reaches, above and below: both grow from the same place.
+    pub over: f32,
+}
+/// A sign that says something about an app: where it is from the middle of the icon, how large, and its number.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mark {
+    pub sign: Sign,
+    pub at: (f32, f32),
+    pub size: f32,
+    pub n: usize,
+    pub col: Color,
+}
+impl Mark {
+    fn draw(&self, p: &Painter, r: Rect) {
+        let (x, y, h) = (r.cx() + self.at.0, r.cy() + self.at.1, self.size / 2.0);
+        match self.sign {
+            Sign::Nothing => {}
+            Sign::Dot => p.circle(x, y, h, self.col),
+            Sign::Square => p.fill(rect(x - h, y - h, 2.0 * h, 2.0 * h), h * 0.3, self.col),
+            Sign::Diamond => {
+                let d = h * 0.8;
+                p.along(&[(x, y - d), (x + d, y), (x, y + d), (x - d, y), (x, y - d), (x + d, y)], h * 0.5, self.col);
+                p.along(&[(x - d * 0.4, y), (x + d * 0.4, y)], h * 0.9, self.col);
+            }
+            Sign::Plus => {
+                p.line((x - h, y), (x + h, y), h * 0.65, self.col);
+                p.line((x, y - h), (x, y + h), h * 0.65, self.col);
+            }
+            Sign::Number => {
+                let t = if self.n > 9 { "9+".to_string() } else { self.n.to_string() };
+                let w = if self.n > 9 { 15.0 } else { 11.0 };
+                // On the side it is on it stays where it is; it grows towards the icon.
+                let x = x - self.at.0.signum() * (w - 11.0) / 2.0;
+                p.fill(rect(x - w / 2.0, y - 5.5, w, 11.0), 5.5, self.col);
+                let ink = [Color::WHITE, rgb(0x101014)].into_iter().max_by(|a, b| a.contrast(self.col).total_cmp(&b.contrast(self.col))).unwrap_or(Color::WHITE);
+                p.text(&t, rect(x - w / 2.0 - 2.0, y - 5.5, w + 4.0, 11.0), TextStyle { size: 8.5, weight: 700, color: ink, align: Align::Center, wrap: false });
+            }
+        }
+    }
 }
 #[derive(Clone)]
 pub enum Drawn {
@@ -162,6 +203,9 @@ pub enum Drawn {
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
+    /// What lies around an icon and tells about its windows, and the little signs at its sides.
+    Around(Around),
+    Signs(Vec<Mark>),
     /// The first ones of what is in it, on a tile.
     Folder(Vec<Rc<Bitmap>>),
     /// The mark of Start, in its colour.
@@ -187,6 +231,8 @@ impl PartialEq for Drawn {
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
+            (Drawn::Around(a), Drawn::Around(b)) => a == b,
+            (Drawn::Signs(a), Drawn::Signs(b)) => a == b,
             (Drawn::Mark(a), Drawn::Mark(b)) | (Drawn::Clear(a), Drawn::Clear(b)) => a == b,
             (Drawn::Arrow(a), Drawn::Arrow(b)) => a == b,
             _ => false,
@@ -518,6 +564,8 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Around(a) => p.around(a, r),
+        Drawn::Signs(v) => v.iter().for_each(|m| m.draw(p, r)),
         Drawn::Folder(all) => {
             p.fill(r, r.w * 0.27, c.raised);
             p.stroke(r, r.w * 0.27, 1.0, c.line);

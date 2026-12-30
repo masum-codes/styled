@@ -311,6 +311,17 @@ pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
     }
 }
 
+/// The same for the parts of Windows that want a thread to themselves.
+pub fn own_thread(name: &str, f: impl FnOnce() + Send + 'static) {
+    let r = std::thread::Builder::new().name(name.into()).stack_size(512 * 1024).spawn(move || unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        f();
+    });
+    if let Err(e) = r {
+        eprintln!("cannot start a thread: {e}");
+    }
+}
+
 pub fn process_path(pid: u32) -> Option<String> {
     unsafe {
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;

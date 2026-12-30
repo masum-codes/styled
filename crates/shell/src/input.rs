@@ -462,6 +462,11 @@ impl App {
             // The menu was in the way of whatever is under it: this click only closed it.
             return;
         }
+        if hit.is_none() && self.lender != 0 && n != crate::frame::N {
+            // Beside everything: back to the game.
+            self.close(false);
+            return self.send_bar_off();
+        }
         let Some((slot, place)) = hit else { return };
         if self.st.moving && button == Button::Left && matches!(slot, Slot::Bar(_) | Slot::Isle) {
             let bar = slot != Slot::Isle;
@@ -743,6 +748,10 @@ impl App {
                 // So that one sees what it does.
                 self.volume_shown(None);
             }
+            Slide::Mark(of) => self.set(|c| {
+                let (from, to, step) = c.bar.marks.range(*of, c.bar.icon_size);
+                *c.bar.marks.size(*of) = from + ((to - from) * v / step).round() * step;
+            }),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
         }
     }
@@ -1051,6 +1060,9 @@ impl App {
         let k = VIRTUAL_KEY(k);
         let (ctrl, shift) = (win::held(VK_CONTROL), win::held(VK_SHIFT));
         if self.used().is_none() && self.shown.menu.is_none() {
+            if k == VK_ESCAPE && self.lender != 0 {
+                self.send_bar_off();
+            }
             return;
         }
         let menu = self.shown.menu.is_some();

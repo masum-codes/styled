@@ -1,4 +1,5 @@
 //! Colours, palettes and rectangles: the vocabulary shared by the drawing code and the shell.
+pub mod around;
 pub mod color;
 pub mod geom;
 

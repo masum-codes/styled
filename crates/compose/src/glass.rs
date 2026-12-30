@@ -231,6 +231,21 @@ fn curve(gfx: &Gfx, (w, h): (f32, f32), left: bool, line: bool) -> Result<Compos
     }
 }
 
+/// A line through all of these.
+pub(crate) fn along(gfx: &Gfx, v: &[(f32, f32)]) -> Result<CompositionPath> {
+    unsafe {
+        let p = gfx.factory.CreatePathGeometry()?;
+        let s = p.Open()?;
+        let v: Vec<_> = v.iter().map(|p| Vector2 { X: p.0, Y: p.1 }).collect();
+        s.BeginFigure(v[0], D2D1_FIGURE_BEGIN_HOLLOW);
+        s.AddLines(&v[1..]);
+        s.EndFigure(D2D1_FIGURE_END_OPEN);
+        s.Close()?;
+        let g: IGeometrySource2D = Drawn(p.cast()?).into();
+        CompositionPath::Create(&g)
+    }
+}
+
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
 
 impl Glass {

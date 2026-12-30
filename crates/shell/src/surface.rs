@@ -5,7 +5,7 @@ use crate::state::{Field, State, What};
 use crate::ui::{draw_sprite, marked, measure, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
 use styled_compose::glass::{fade, go, scale, zoom};
-use styled_compose::parts::{glide, soft_edges, Busy, Caret, Frame, Lens, Loader, Marquee, Panes, Wave};
+use styled_compose::parts::{glide, soft_edges, Busy, Caret, Frame, Lens, Loader, Marks, Marquee, Panes, Wave};
 use styled_compose::play;
 use styled_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use styled_core::color::Color;
@@ -298,6 +298,7 @@ struct Live {
     sprite: Sprite,
     pic: Option<(ContainerVisual, Layer)>,
     dot: Option<Frame>,
+    marks: Option<Marks>,
     /// The mark of Start is not painted: its panes move.
     panes: Option<Panes>,
 }
@@ -612,7 +613,7 @@ impl Page {
             let r = px(s.r, k);
             let was = old.remove(&s.key);
             let fresh = was.is_none();
-            let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None, panes: None });
+            let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None, marks: None, panes: None });
             let q = r.h / 2.0;
             match &s.draw {
                 Drawn::Dot(col) => {
@@ -626,6 +627,26 @@ impl Page {
                         d.color(cx.gfx, *col)?;
                     }
                     d.go(r, q, cx.motion.follow(), cx.motion.content_in())?;
+                }
+                Drawn::Around(a) => {
+                    let mut new = false;
+                    if !live.marks.as_ref().is_some_and(|m| m.fits(a, k)) {
+                        if let Some(old) = live.marks.take() {
+                            kids.Remove(&old.visual)?;
+                        }
+                        let m = Marks::new(cx.gfx, a.shape, k)?;
+                        kids.InsertAtBottom(&m.visual)?;
+                        let up = self.ground(cx, r.h, s.over * k) - r.h / 2.0;
+                        m.visual.SetCenterPoint(Vector3 { X: m.middle(), Y: m.middle() + up, Z: 0.0 })?;
+                        if s.magnify && cx.st.cfg.bar.magnify && !cx.motion.reduced {
+                            cx.lens.attach(&m.visual.cast()?, 92.0 * k, GROWTH)?;
+                        }
+                        live.marks = Some(m);
+                        new = true;
+                    }
+                    let m = live.marks.as_ref().unwrap();
+                    m.go(cx.gfx, a, cx.motion.feedback(), cx.motion.content_in())?;
+                    glide(&m.visual, r.x + r.w / 2.0 - m.middle(), r.y + r.h / 2.0 - m.middle(), cx.motion.follow().filter(|_| !new))?;
                 }
                 _ => {
                     let changed = live.sprite.draw != s.draw || live.sprite.r.w != s.r.w;
@@ -663,11 +684,11 @@ impl Page {
                     }
                     if fresh {
                         // It stands on the edge of the screen; the arrow turns around its middle, and the mark at the top gives way to it.
-                        let ground = if matches!(s.draw, Drawn::Arrow(_) | Drawn::Clear(_)) { r.h / 2.0 } else { self.ground(cx, r.h) };
+                        let ground = if matches!(s.draw, Drawn::Arrow(_) | Drawn::Clear(_)) { r.h / 2.0 } else { self.ground(cx, r.h, s.over * k) };
                         l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: ground, Z: 0.0 })?;
                     }
                     if fresh && s.magnify {
-                        holder.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: self.ground(cx, r.h), Z: 0.0 })?;
+                        holder.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: self.ground(cx, r.h, s.over * k), Z: 0.0 })?;
                         if cx.st.cfg.bar.magnify && !cx.motion.reduced {
                             cx.lens.attach(&holder.cast()?, 92.0 * k, GROWTH)?;
                         }
@@ -692,7 +713,10 @@ impl Page {
                     holder.cast()?
                 }
                 (_, Some(d)) => d.visual.cast()?,
-                _ => continue,
+                _ => match &l.marks {
+                    Some(m) => m.visual.cast()?,
+                    None => continue,
+                },
             };
             fade(&v, None, 0.0, out, Duration::ZERO)?;
             self.gone.push((self.above.clone(), v, Instant::now() + out));
@@ -709,11 +733,11 @@ impl Page {
     }
 
     /// The side of a picture that is towards the edge of the screen.
-    fn ground(&self, cx: &Cx, h: f32) -> f32 {
+    fn ground(&self, cx: &Cx, h: f32, over: f32) -> f32 {
         if cx.st.cfg.bar.edge == Edge::Bottom {
-            h
+            h - over
         } else {
-            0.0
+            over
         }
     }
     /// Where a picture is on the page.

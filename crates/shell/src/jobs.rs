@@ -63,6 +63,8 @@ pub enum Msg {
     Windows(os::wins::Change),
     Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
     Copied(Copied),
+    /// What the history of Windows holds and when it was copied, and up to when that goes.
+    Past(Vec<(Copied, i64)>, i64),
     /// The pointer moves with something dragged out of the stash.
     Dragged,
     /// It has been let go; `true` when somebody took it.
@@ -195,7 +197,7 @@ pub struct Copied {
 
 /// Reads what was copied, when told that something was. Programs may take their time to hand it over,
 /// and a big picture takes a while to save.
-pub fn clips(link: &Link) -> Sender<()> {
+pub fn clips(link: &Link, past: Sender<i64>) -> Sender<()> {
     let (tx, rx) = channel::<()>();
     let link = link.clone();
     thread("clipboard", move || {
@@ -203,22 +205,66 @@ pub fn clips(link: &Link) -> Sender<()> {
         while rx.recv().is_ok() {
             // Of several in a row only the last is still there.
             while rx.try_recv().is_ok() {}
-            // What we copied ourselves is already where it belongs.
-            if os::clipboard::owner() == link.host {
-                continue;
+            // Programs hold it for a moment, or promise what they have to make first. All in all they get two seconds.
+            let mut wait = 20;
+            loop {
+                // What we copied ourselves is already where it belongs.
+                if os::clipboard::owner() == link.host {
+                    break;
+                }
+                // Asked first: the program may be gone once its picture has been read.
+                let from = os::clipboard::owner_program().unwrap_or_default();
+                let c = match os::clipboard::read_changed(0, &mut sequence) {
+                    os::clipboard::Look::Got(c) => copied(c, || is_shot(&from, os::keys::since_snip())),
+                    os::clipboard::Look::Nothing => break,
+                    os::clipboard::Look::Later if wait <= 640 => {
+                        std::thread::sleep(Duration::from_millis(wait));
+                        wait += wait / 2;
+                        while rx.try_recv().is_ok() {
+                            wait = 20;
+                        }
+                        continue;
+                    }
+                    os::clipboard::Look::Later => None,
+                };
+                match c {
+                    Some(c) => link.send(Msg::Copied(c)),
+                    // Windows may have been luckier.
+                    None => _ = past.send(0),
+                }
+                break;
             }
-            // Asked first: the program may be gone once its picture has been read.
-            let from = os::clipboard::owner_program().unwrap_or_default();
-            let plain = |kind| Some(Copied { kind, picture: None, small: None });
-            let c = os::clipboard::read_changed(0, &mut sequence).and_then(|c| match c {
-                os::clipboard::Clip::Text(t) => plain(StashKind::Text(t)),
-                os::clipboard::Clip::Files(f) => plain(StashKind::Files(f)),
-                os::clipboard::Clip::Image(p) => keep_picture(&p, None, &from),
-                os::clipboard::Clip::Png(b) => keep_picture(&os::image::decode(&b, 0).ok()?, Some(&b), &from),
-            });
-            if let Some(c) = c {
-                link.send(Msg::Copied(c));
+        }
+    });
+    tx
+}
+fn copied(c: os::clipboard::Clip, shot: impl Fn() -> bool) -> Option<Copied> {
+    let plain = |kind| Some(Copied { kind, picture: None, small: None });
+    match c {
+        os::clipboard::Clip::Text(t) => plain(StashKind::Text(t)),
+        os::clipboard::Clip::Files(f) => plain(StashKind::Files(f)),
+        os::clipboard::Clip::Image(p) => keep_picture(&p, None, shot()),
+        os::clipboard::Clip::Png(b) => keep_picture(&os::image::decode(&b, 0).ok()?, Some(&b), shot()),
+    }
+}
+/// Goes through the history of Windows when asked, for what was copied while nobody listened here: before the start, on
+/// another device, or while the clipboard was held. It is told up to when that was done before.
+pub fn past(link: &Link) -> Sender<i64> {
+    let (tx, rx) = channel::<i64>();
+    let link = link.clone();
+    os::util::own_thread("clipboard history", move || {
+        let (mut after, mut seen) = (0, std::collections::HashSet::new());
+        while let Ok(t) = rx.recv() {
+            after = after.max(t);
+            // It takes Windows a moment to put it there.
+            std::thread::sleep(Duration::from_millis(250));
+            while let Ok(t) = rx.try_recv() {
+                after = after.max(t);
             }
+            let Some(v) = os::clipboard::history(after, &mut seen) else { continue };
+            let Some(last) = v.last().map(|p| p.time) else { continue };
+            let v = v.into_iter().filter_map(|p| Some((p.at(), copied(p.clip, || false)?))).map(|(at, c)| (c, at)).collect();
+            link.send(Msg::Past(v, last));
         }
     });
     tx
@@ -227,8 +273,7 @@ pub fn clips(link: &Link) -> Sender<()> {
 pub const BIG: u32 = 720;
 /// Save a picture that was copied. It gets a name that says something wherever it is dragged to, in a
 /// folder of its own.
-fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
-    let shot = is_shot(from, os::keys::since_snip());
+fn keep_picture(p: &Pixels, png: Option<&[u8]>, shot: bool) -> Option<Copied> {
     let dir = data_dir().join("stash");
     // The same picture gets the same name, so copying it twice keeps it once.
     let sum = p.bgra.as_chunks::<8>().0.iter().fold(p.w as u64 * 31 + p.h as u64, |h, c| (h.rotate_left(5) ^ u64::from_le_bytes(*c)).wrapping_mul(0x517c_c1b7_2722_0a95));

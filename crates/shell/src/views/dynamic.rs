@@ -26,9 +26,9 @@ const SIGN: f32 = 18.0;
 const ROW: f32 = 36.0;
 const EMPTY: f32 = 84.0;
 
-/// As high as the second bar has room for, if it lies in that.
+/// As high as the second bar has room for, while it lies in that. Once the bar has made way it has its own size.
 fn fits(st: &State, h: f32) -> f32 {
-    if st.cfg.docked() { h.min((st.cfg.top.height - 4.0) / st.cfg.island.size) } else { h }
+    if st.cfg.docked() && st.top_here { h.min((st.cfg.top.height - 4.0) / st.cfg.island.size) } else { h }
 }
 /// About as many lines as the words of a message take.
 fn lines(t: &str) -> f32 {

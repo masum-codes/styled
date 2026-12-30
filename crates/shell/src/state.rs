@@ -145,6 +145,8 @@ pub enum Page {
     Cursor,
     Mate,
     Bar,
+    Top,
+    Isle,
     Home,
     Widgets,
     Windows,
@@ -158,7 +160,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 17] = [Page::General, Page::Look, Page::Wall, Page::Cursor, Page::Mate, Page::Bar, Page::Home, Page::Widgets, Page::Windows, Page::Search, Page::Alerts, Page::Keys, Page::Speech, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 19] = [Page::General, Page::Look, Page::Wall, Page::Cursor, Page::Mate, Page::Bar, Page::Top, Page::Isle, Page::Home, Page::Widgets, Page::Windows, Page::Search, Page::Alerts, Page::Keys, Page::Speech, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 /// A window that is dragged is over the layouts.
@@ -305,6 +307,8 @@ pub enum Comp {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Slide {
+    /// Of what is around the icons of the apps.
+    Mark(styled_core::config::MarkSize),
     Volume,
     TopHeight,
     TopWidth,
@@ -1242,7 +1246,7 @@ impl State {
                 (true, false) => Isle { call: true, ..Isle::default() },
             });
         }
-        let over = self.isle_full || self.isle_under;
+        let over = if self.isle_full { !(self.cfg.island.always && self.cfg.island.over_full) } else { self.isle_under };
         // Whoever speaks wants to see that it listens, wherever they are.
         if self.speech.mood != crate::dictate::Mood::Rest {
             return Some(Isle { speech: true, ..Isle::default() });
@@ -1397,11 +1401,22 @@ impl State {
 mod tests {
     use super::*;
     #[test]
+    fn the_island_has_its_own_size_without_the_top_bar() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
+        (st.cfg.island.on, st.cfg.island.always, st.cfg.island.height) = (true, true, 1.5);
+        let alone = crate::views::dynamic::size(&st);
+        assert!(alone.1 > 40.0, "{alone:?}");
+        st.cfg.top.on = true;
+        assert_eq!(crate::views::dynamic::size(&st).1, st.cfg.top.height - 4.0, "in the bar it fits");
+        st.top_here = false;
+        assert_eq!(crate::views::dynamic::size(&st), alone, "the bar has made way");
+    }
+    #[test]
     fn a_second_screen_shows_what_is_on_it() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
         st.main = 1;
         for (hwnd, id, monitor) in [(10, "a", 1), (11, "a", 2), (12, "b", 1)] {
-            st.wins.push(os::wins::Win { hwnd, title: "x".into(), aumid: id.into(), exe: String::new(), pid: 1, minimized: false, monitor });
+            st.wins.push(os::wins::Win { hwnd, title: "x".into(), aumid: id.into(), exe: String::new(), pid: 1, minimized: false, maximized: false, monitor });
             st.owner.insert(hwnd, id.into());
         }
         let task = |id: &str, windows: &[isize], pinned| Task { id: id.into(), windows: windows.to_vec(), pinned };
@@ -1490,6 +1505,11 @@ mod tests {
         assert!(st.isle().unwrap().music, "paused in the open island: the song stays");
         st.isle_full = true;
         assert_eq!(st.isle(), None, "not over what is full screen");
+        (st.cfg.island.always, st.isle_under) = (true, true);
+        assert!(st.isle().is_some(), "but one that is always there is");
+        st.cfg.island.over_full = false;
+        assert_eq!(st.isle(), None, "unless that is not wanted");
+        (st.cfg.island.always, st.isle_under) = (false, false);
         let soon = Instant::now() + std::time::Duration::from_secs(60);
         st.code = Some(Code { digits: "123456".into(), from: "x".into(), copied: false, until: soon });
         assert_eq!(st.isle(), Some(Isle { open: false, music: false, timer: false, note: true, call: false, ..Isle::default() }), "except for news");

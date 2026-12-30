@@ -1,0 +1,24 @@
+{
+ "bar": {
+  "marks": {
+   "style": "line",
+   "distance": 3.0,
+   "radius": 5.0,
+   "thick": 2.0,
+   "leg": 4.0,
+   "line": 12.0,
+   "bend": "round",
+   "joined": true,
+   "full": "corners",
+   "faint": false,
+   "bold": false,
+   "any_down": false,
+   "several": "dot",
+   "news": "dot",
+   "pinned": "nothing",
+   "front": "nothing",
+   "colour": "",
+   "others": ""
+  }
+ }
+}

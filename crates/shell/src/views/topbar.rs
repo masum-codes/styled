@@ -34,7 +34,7 @@ pub fn draw(ui: &mut Ui) {
     let start = left.cut_left(34.0);
     // Its panes change places while the menu is open, like those of Start.
     let col = if ui.c.dark { Color::WHITE } else { ui.c.text };
-    ui.out.sprites.push(Sprite { key: MARK.into(), r: start.center(MARK_W, MARK_W), draw: Drawn::Clear(col), magnify: false });
+    ui.out.sprites.push(Sprite { key: MARK.into(), r: start.center(MARK_W, MARK_W), draw: Drawn::Clear(col), magnify: false, over: 0.0 });
     let s = ui.spot(start.inset(0.0, 3.0), styled_core::APP, 9.0, Act::Open(What::Menu(Menu::Mark)));
     s.alt = Act::Open(What::Menu(Menu::Start));
     s.pic = Some(MARK.into());

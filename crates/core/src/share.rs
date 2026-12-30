@@ -38,17 +38,21 @@ const MORE: [(&str, &[&str]); 10] = [
     ("mate", &["on", "size", "who", "look", "tells"]),
     ("windows", &["panel", "gap", "clear"]),
 ];
-/// Tells that `MORE` is in it.
+/// Since 1.0.14.
+const LATER: [(&str, &[&str]); 1] = [("bar", &["marks"])];
+/// 2 tells that `MORE` is in it, 3 `LATER` too.
 const EDITION: &str = "edition";
 
 /// Only what differs from this is written, to keep it short. It must stay as it is, whatever the defaults become:
 /// codes that were sent years ago count on it.
 fn usual() -> Value {
     let mut v: Value = serde_json::from_str(include_str!("look1.json")).unwrap_or_default();
-    let more: Value = serde_json::from_str(include_str!("look2.json")).unwrap_or_default();
-    for (part, keys) in more.as_object().into_iter().flatten() {
-        for (k, x) in keys.as_object().into_iter().flatten() {
-            v[part][k] = x.clone();
+    for more in [include_str!("look2.json"), include_str!("look3.json")] {
+        let more: Value = serde_json::from_str(more).unwrap_or_default();
+        for (part, keys) in more.as_object().into_iter().flatten() {
+            for (k, x) in keys.as_object().into_iter().flatten() {
+                v[part][k] = x.clone();
+            }
         }
     }
     v
@@ -86,7 +90,7 @@ fn tidy(v: &mut Value) {
 fn parts(c: &Config) -> Value {
     let all = serde_json::to_value(c).unwrap_or_default();
     let mut out = Map::new();
-    for (part, keys) in PARTS.iter().chain(&MORE) {
+    for (part, keys) in PARTS.iter().chain(&MORE).chain(&LATER) {
         let one = out.entry(*part).or_insert_with(|| json!({}));
         for k in *keys {
             if let Some(v) = all.get(part).and_then(|p| p.get(k)) {
@@ -110,7 +114,7 @@ pub fn write(c: &Config, accent: Option<Color>, picture: Option<&[u8]>) -> Strin
         all["alerts"]["tune"] = usual["alerts"]["tune"].clone();
     }
     let mut out = Map::new();
-    out.insert(EDITION.into(), 2.into());
+    out.insert(EDITION.into(), 3.into());
     for (part, v) in all.as_object().into_iter().flatten() {
         let other: Map<_, _> = v.as_object().into_iter().flatten().filter(|(k, v)| usual.get(part).and_then(|u| u.get(k)) != Some(v)).map(|(k, v)| (k.clone(), v.clone())).collect();
         if !other.is_empty() {
@@ -164,8 +168,8 @@ impl Shared {
     /// Everything but the wallpaper. What this Styled does not know stays as it is.
     pub fn put(&self, c: &mut Config) {
         let usual = usual();
-        let new = self.parts.get(EDITION).and_then(Value::as_u64) >= Some(2);
-        for (part, keys) in PARTS.into_iter().chain(MORE.into_iter().filter(|_| new)) {
+        let edition = self.parts.get(EDITION).and_then(Value::as_u64).unwrap_or(1);
+        for (part, keys) in PARTS.into_iter().chain(MORE.into_iter().filter(|_| edition >= 2)).chain(LATER.into_iter().filter(|_| edition >= 3)) {
             for k in keys {
                 let given = self.parts.get(part).and_then(|p| p.get(k));
                 let Some(v) = given.or_else(|| usual.get(part)?.get(k)) else { continue };
@@ -266,6 +270,7 @@ mod tests {
         (c.general.size, c.general.files, c.island.battery, c.island.copied) = (Size::Large, false, false, false);
         (c.bar.scroll_volume, c.bar.tray_section, c.alerts.badge, c.alerts.volume) = (false, false, Badge::Dot, 0.4);
         (c.home.todo, c.search.place, c.ai.detail, c.windows.gap) = (false, Some((0.3, 0.2)), Detail::Names, true);
+        (c.bar.marks.style, c.bar.marks.several, c.bar.marks.colour) = (MarkStyle::Frame, Sign::Number, "#4ade80".into());
         (c.wall.picture, c.wall.moves) = (scene::ALL[3].name.into(), false);
         c.repair();
         c
@@ -273,7 +278,7 @@ mod tests {
     #[test]
     fn every_part_is_there_and_has_its_usual_value() {
         let (now, usual) = (parts(&Config::default()), usual());
-        for (part, keys) in PARTS.into_iter().chain(MORE) {
+        for (part, keys) in PARTS.into_iter().chain(MORE).chain(LATER) {
             for k in keys {
                 assert!(now[part].get(k).is_some() && usual[part].get(k).is_some(), "{part}.{k}");
             }

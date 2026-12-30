@@ -1,5 +1,6 @@
 //! Settings. One TOML file; anything missing or wrong falls back to its default.
 use crate::color::Color;
+use styled_shapes::around::Bend;
 pub use crate::color::Finish;
 use crate::feeds::Town;
 use serde::{Deserialize, Serialize};
@@ -248,6 +249,8 @@ pub struct Top {
     pub hides: bool,
     /// The same, but only for a window that fills the screen.
     pub hides_full: bool,
+    /// One that never leaves stays over games and films in full screen, too.
+    pub over_full: bool,
     /// What it shows. That is not on the other bar then.
     pub items: Vec<Piece>,
 }
@@ -255,6 +258,10 @@ impl Top {
     /// Whether it ever leaves. Otherwise windows end below it.
     pub fn leaves(&self) -> bool {
         self.hides || self.hides_full
+    }
+    /// Whether it is there even over what is full screen.
+    pub fn stays(&self) -> bool {
+        self.on && self.over_full && !self.leaves()
     }
     pub const HEIGHT: (f32, f32) = (24.0, 56.0);
     /// Where its upper edge is.
@@ -279,7 +286,7 @@ impl Top {
 }
 impl Default for Top {
     fn default() -> Self {
-        Self { on: false, height: 32.0, width: 1.0, gap: None, background: true, hides: false, hides_full: false, items: vec![Piece::App, Piece::Weather, Piece::Wifi, Piece::Sound, Piece::Battery, Piece::Notifications, Piece::Clock] }
+        Self { on: false, height: 32.0, width: 1.0, gap: None, background: true, hides: false, hides_full: false, over_full: true, items: vec![Piece::App, Piece::Weather, Piece::Wifi, Piece::Sound, Piece::Battery, Piece::Notifications, Piece::Clock] }
     }
 }
 impl Config {
@@ -297,6 +304,38 @@ impl Config {
     }
     pub fn island_on_top(&self, i: Island) -> bool {
         Piece::ALL.into_iter().any(|p| p.island() == Some(i) && self.on_top(p))
+    }
+    /// Whether the taskbar shows this. What the second bar has is here only if that was asked for.
+    pub fn on_bar(&self, p: Piece) -> bool {
+        let wanted = p.island().map_or(!self.bar.without.contains(&p), |i| self.bar.order.contains(&i));
+        p != Piece::App && wanted && (!self.on_top(p) || self.bar.also.contains(&p))
+    }
+    /// An island that is left out because the second bar has it.
+    pub fn moved_up(&self, i: Island) -> bool {
+        Piece::ALL.into_iter().any(|p| p.island() == Some(i) && self.on_top(p) && !self.bar.also.contains(&p))
+    }
+    /// Have it on the taskbar or not, whatever the second bar does.
+    pub fn put_on_bar(&mut self, p: Piece, on: bool) {
+        self.bar.also.retain(|x| *x != p);
+        if !on {
+            match p.island() {
+                // Taken off the second bar later, it is here again.
+                _ if self.on_top(p) => {}
+                Some(i) => self.bar.order.retain(|x| *x != i),
+                None => self.bar.without.push(p),
+            }
+            return;
+        }
+        if self.on_top(p) {
+            self.bar.also.push(p);
+        }
+        self.bar.without.retain(|x| *x != p);
+        match p.island() {
+            Some(i) if self.bar.order.contains(&i) => {}
+            Some(Island::Tray) => self.bar.place_tray(),
+            Some(i) => self.bar.order.push(i),
+            None => {}
+        }
     }
     /// How much of the screen the second bar needs. The other one may be up there itself; then there is only that.
     pub fn top_height(&self) -> f32 {
@@ -486,6 +525,8 @@ pub struct Dynamic {
     pub hover: bool,
     /// Makes way for a maximised window.
     pub yields: bool,
+    /// One that is always there is so over games and films in full screen, too.
+    pub over_full: bool,
     /// One piece with the top bar for as long as that is there: no glass and no border of its own.
     pub attached: bool,
     /// Where it was put, from 0 (left, top) to 1 (right, bottom); without that in the middle at the top.
@@ -523,7 +564,7 @@ impl Dynamic {
 }
 impl Default for Dynamic {
     fn default() -> Self {
-        Self { on: true, always: false, corners: Self::CORNERS_MAX, hover: false, yields: true, attached: false, place: None, size: 1.0, width: 1.0, height: 1.0, signs: true, pages: true, downloads: true, devices: true, battery: true, locks: true, quiet: true, copied: false, lyrics: false, rounds: false }
+        Self { on: true, always: false, corners: Self::CORNERS_MAX, hover: false, yields: true, over_full: true, attached: false, place: None, size: 1.0, width: 1.0, height: 1.0, signs: true, pages: true, downloads: true, devices: true, battery: true, locks: true, quiet: true, copied: false, lyrics: false, rounds: false }
     }
 }
 
@@ -664,6 +705,8 @@ pub struct Bar {
     pub scroll_volume: bool,
     pub labels: bool,
     pub disk: DiskShows,
+    /// What the icons of the apps say about their windows.
+    pub marks: Marks,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
     /// Several apps behind one icon.
@@ -677,6 +720,10 @@ pub struct Bar {
     pub tray_section: bool,
     /// They sit to the left of the AI limits. Files from before 0.7.7 do not say so, and have them moved there once.
     pub tray_by_ai: bool,
+    /// What is here although the second bar has it as well.
+    pub also: Vec<Piece>,
+    /// What of the status is not wanted here, whether the second bar has it or not.
+    pub without: Vec<Piece>,
 }
 
 impl Bar {
@@ -696,6 +743,139 @@ impl Bar {
         let of = |x: Island| self.order.iter().position(|i| *i == x);
         let at = of(Island::Ai).or(of(Island::Apps).map(|i| i + 1)).unwrap_or(self.order.len());
         self.order.insert(at, Island::Tray);
+    }
+}
+
+/// How an app on the taskbar shows that it is open.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MarkStyle {
+    /// A short line below it.
+    #[default]
+    Line,
+    /// Corners around it that change with its windows.
+    Frame,
+    Nothing,
+}
+/// A little sign on one side of the icon.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Sign {
+    #[default]
+    Nothing,
+    Dot,
+    Square,
+    Diamond,
+    Plus,
+    Number,
+}
+/// How a maximised window differs from another one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FullMark {
+    Same,
+    #[default]
+    Corners,
+    Frame,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkSize {
+    Distance,
+    Radius,
+    Thick,
+    Leg,
+    Line,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Marks {
+    pub style: MarkStyle,
+    pub distance: f32,
+    pub radius: f32,
+    pub thick: f32,
+    /// How far a corner goes on after the bend, and the line of a minimised app.
+    pub leg: f32,
+    pub line: f32,
+    pub bend: Bend,
+    /// The corners below are one line.
+    pub joined: bool,
+    pub full: FullMark,
+    /// The corners that are not there show faintly.
+    pub faint: bool,
+    /// The app in front has thicker lines.
+    pub bold: bool,
+    /// Minimised as soon as one of its windows is, and not only when all of them are.
+    pub any_down: bool,
+    pub several: Sign,
+    pub news: Sign,
+    pub pinned: Sign,
+    pub front: Sign,
+    /// `#rrggbb`: of the app in front, empty takes the accent; of the others, empty is grey.
+    pub colour: String,
+    pub others: String,
+}
+impl Default for Marks {
+    fn default() -> Self {
+        Self {
+            style: MarkStyle::Line,
+            distance: 3.0,
+            radius: 5.0,
+            thick: 2.0,
+            leg: 4.0,
+            line: 12.0,
+            bend: Bend::Round,
+            joined: true,
+            full: FullMark::Corners,
+            faint: false,
+            bold: false,
+            any_down: false,
+            several: Sign::Dot,
+            news: Sign::Dot,
+            pinned: Sign::Nothing,
+            front: Sign::Nothing,
+            colour: String::new(),
+            others: String::new(),
+        }
+    }
+}
+impl Marks {
+    /// So much of its place on the bar an icon may take, with everything around it.
+    pub const ROOM: f32 = 37.0;
+    pub fn size(&mut self, of: MarkSize) -> &mut f32 {
+        match of {
+            MarkSize::Distance => &mut self.distance,
+            MarkSize::Radius => &mut self.radius,
+            MarkSize::Thick => &mut self.thick,
+            MarkSize::Leg => &mut self.leg,
+            MarkSize::Line => &mut self.line,
+        }
+    }
+    /// From where to where it goes, and in what steps, beside an icon this large.
+    pub fn range(&self, of: MarkSize, icon: f32) -> (f32, f32, f32) {
+        match of {
+            MarkSize::Distance => (0.0, ((Self::ROOM - icon) / 2.0 - self.thick).clamp(0.0, 8.0), 0.5),
+            MarkSize::Radius => (0.0, 14.0, 1.0),
+            MarkSize::Thick => (1.0, 4.0, 0.5),
+            MarkSize::Leg => (0.0, 12.0, 1.0),
+            MarkSize::Line => (4.0, 26.0, 1.0),
+        }
+    }
+    fn repair(&mut self) {
+        let usual = Marks::default();
+        for of in [MarkSize::Distance, MarkSize::Radius, MarkSize::Thick, MarkSize::Leg, MarkSize::Line] {
+            let (from, mut to, _) = self.range(of, 0.0);
+            if of == MarkSize::Distance {
+                to = 8.0;
+            }
+            let u = *usual.clone().size(of);
+            let v = self.size(of);
+            *v = if v.is_finite() { v.clamp(from, to) } else { u };
+        }
+        for c in [&mut self.colour, &mut self.others] {
+            if Color::parse(c).is_none() {
+                c.clear();
+            }
+        }
     }
 }
 
@@ -874,6 +1054,7 @@ impl Default for Bar {
             scroll_volume: true,
             labels: true,
             disk: DiskShows::Free,
+            marks: Marks::default(),
             pins: None,
             folders: vec![],
             hidden_apps: vec![],
@@ -882,6 +1063,8 @@ impl Default for Bar {
             tray_pins: vec![],
             tray_section: true,
             tray_by_ai: true,
+            also: vec![],
+            without: vec![],
         }
     }
 }
@@ -1007,6 +1190,7 @@ impl Config {
         self.windows.repair();
         self.setups.repair();
         crate::folders::repair(&mut self.bar.folders);
+        self.bar.marks.repair();
         if self.general.language != "en" {
             self.general.language = "auto".into();
         }
@@ -1107,6 +1291,35 @@ mod tests {
         let c = c("[top]\non = true\nitems = [\"clock\", \"cpu\", \"clock\"]");
         assert_eq!(c.top.items, [Piece::Cpu, Piece::Clock]);
         assert!(c.on_top(Piece::Clock) && c.island_on_top(Island::Cpu) && !c.on_top(Piece::Wifi) && !c.island_on_top(Island::Memory));
+    }
+    #[test]
+    fn a_part_can_be_on_either_bar_or_both() {
+        let mut c = Config::parse("[top]\non = true\nitems = [\"clock\", \"cpu\"]");
+        assert!(!c.on_bar(Piece::Clock) && c.on_bar(Piece::Wifi) && !c.on_bar(Piece::Cpu), "in one place, unless asked for");
+        for p in [Piece::Clock, Piece::Cpu, Piece::Tray, Piece::Wifi] {
+            c.put_on_bar(p, true);
+            assert!(c.on_bar(p), "{p:?}");
+        }
+        assert!(c.on_top(Piece::Clock) && c.on_top(Piece::Cpu) && !c.moved_up(Island::Cpu), "and still up there");
+        let again = Config::parse(&toml::to_string(&c).unwrap());
+        assert_eq!((&again.bar.also, &again.bar.without), (&c.bar.also, &c.bar.without));
+        for p in [Piece::Clock, Piece::Cpu, Piece::Tray, Piece::Wifi] {
+            c.put_on_bar(p, false);
+            assert!(!c.on_bar(p), "{p:?}");
+        }
+        c.top.items.clear();
+        assert!(c.on_bar(Piece::Clock) && c.on_bar(Piece::Cpu), "it is not lost when it leaves the second bar");
+        assert!(!c.on_bar(Piece::Wifi) && !c.on_bar(Piece::Tray), "what was not wanted stays away");
+        c.put_on_bar(Piece::Wifi, true);
+        assert!(c.on_bar(Piece::Wifi) && c.bar.without.is_empty());
+    }
+    #[test]
+    fn marks_stay_within_reason() {
+        let m = Config::parse("[bar.marks]\nstyle = \"frame\"\nthick = 99.0\nradius = nan\ncolour = \"loud\"\nothers = \"#4ade80\"\nseveral = \"number\"").bar.marks;
+        assert_eq!((m.style, m.thick, m.radius, m.several), (MarkStyle::Frame, 4.0, 5.0, Sign::Number));
+        assert_eq!((m.colour.as_str(), m.others.as_str(), m.joined), ("", "#4ade80", true));
+        assert_eq!(Marks::default().range(MarkSize::Distance, 26.0).1, 3.5);
+        assert_eq!(Marks::default().range(MarkSize::Distance, 36.0).1, 0.0);
     }
     #[test]
     fn the_rings_of_the_computer_have_a_colour_each() {

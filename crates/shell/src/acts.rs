@@ -55,7 +55,10 @@ impl App {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
-                    let from = (crate::overlay::grows_from(&self.st, &w).is_none() && panel_owner(&w).is_some() || matches!(w, What::Widget(styled_core::config::Island::Apps) | What::Folder(_))).then_some(at.from);
+                    let from = (crate::overlay::grows_from(&self.st, &w).is_none() && panel_owner(&w).is_some() || matches!(w, What::Widget(styled_core::config::Island::Apps) | What::Folder(_))
+                        // On both bars, it opens where it was clicked.
+                        || matches!(at.slot, Slot::Bar(_)) && self.top_button(at.monitor, &w).is_some())
+                    .then_some(at.from);
                     self.open(w, Some(at.monitor), from)
                 }
             }
@@ -71,7 +74,7 @@ impl App {
             Act::App(k) if self.st.folder(&k).is_some() => self.act(Act::Toggle(What::Folder(k)), at),
             Act::App(id) => self.app(&id, at.monitor),
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
-            Act::Launch(id) => self.launch(id, false),
+            Act::Launch(id) => self.find_or_start(id),
             Act::Admin(id) => self.launch(id, true),
             Act::NewWindow(id) => self.launch(id, false),
             Act::Pin(id) => {
@@ -249,11 +252,11 @@ impl App {
                 self.forget_pictures(vec![]);
             }
             Act::StashDelete(id) => {
-                let gone = self.st.stash.remove(id);
+                let gone = self.st.stash.remove(id, styled_platform::util::now());
                 self.forget_pictures(gone);
             }
             Act::StashClear => {
-                let gone = self.st.stash.clear();
+                let gone = self.st.stash.clear(styled_platform::util::now());
                 self.forget_pictures(gone);
                 // Automatic checks leave the clipboard of the user alone.
                 if !self.run.hands_off && !clipboard::clear(self.link_host()) {
@@ -655,6 +658,13 @@ impl App {
         self.close(false);
         self.poke(id, Poke::Front);
         self.bring(w);
+    }
+    /// Chosen in Start or the search. Started once more, many apps only tell the window they have, and that stays
+    /// minimised or behind a game.
+    fn find_or_start(&mut self, id: String) {
+        let mut all = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd) == Some(&id)).peekable();
+        let hidden = all.peek().is_some() && (self.covered.contains(&self.here()) || all.all(|w| wins::away(w.hwnd)));
+        if hidden { self.show(&id) } else { self.launch(id, false) }
     }
     fn launch(&mut self, id: String, admin: bool) {
         self.expect();

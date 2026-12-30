@@ -55,7 +55,7 @@ pub fn watch(h: isize) {
 }
 
 /// More than this is not something to keep a note of.
-const LONGEST: usize = 200_000;
+const LONGEST: usize = 1_000_000;
 /// The name under which programs leave a picture as a PNG file.
 const PNG: PCWSTR = w!("PNG");
 
@@ -82,54 +82,173 @@ unsafe fn copy(g: HGLOBAL) -> Option<Vec<u8>> {
     }
 }
 
+/// What came of a look at the clipboard.
+#[derive(Debug, PartialEq)]
+pub enum Look {
+    Got(Clip),
+    /// Nothing for us: a secret, nothing that we know, or what we have seen already.
+    Nothing,
+    /// Another program holds it, or has not handed over yet what it promised. It may work in a moment.
+    Later,
+}
+
 pub fn read(owner: isize) -> Option<Clip> {
-    read_changed(owner, &mut 0)
+    match read_changed(owner, &mut 0) {
+        Look::Got(c) => Some(c),
+        _ => None,
+    }
 }
 
 /// Several notifications may refer to the same clipboard contents. Check while
 /// open, before copying or decoding a potentially large bitmap. Zero is unknown.
-pub fn read_changed(owner: isize, last: &mut u32) -> Option<Clip> {
+pub fn read_changed(owner: isize, last: &mut u32) -> Look {
     unsafe {
-        let _open = Open::new(owner)?;
+        let Some(_open) = Open::new(owner) else { return Look::Later };
         let sequence = GetClipboardSequenceNumber();
         if sequence != 0 && sequence == *last {
-            return None;
+            return Look::Nothing;
         }
-        let clip = read_open()?;
-        *last = GetClipboardSequenceNumber();
-        Some(clip)
+        let look = read_open();
+        if look != Look::Later {
+            *last = GetClipboardSequenceNumber();
+        }
+        look
     }
 }
 
-fn read_open() -> Option<Clip> {
+/// Under these names password managers tell everybody to look away.
+const SECRET: [PCWSTR; 2] = [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("Clipboard Viewer Ignore")];
+
+fn read_open() -> Look {
     unsafe {
         let has = |f: u32| IsClipboardFormatAvailable(f).is_ok();
-        for name in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("Clipboard Viewer Ignore")] {
-            if has(RegisterClipboardFormatW(name)) {
-                return None;
-            }
+        if SECRET.iter().any(|n| has(RegisterClipboardFormatW(*n))) {
+            return Look::Nothing;
         }
         let history = RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory"));
         if has(history) && bytes(history).is_some_and(|b| b.first() == Some(&0)) {
-            return None;
+            return Look::Nothing;
         }
-        if has(CF_HDROP.0 as u32) {
-            let d = HDROP(GetClipboardData(CF_HDROP.0 as u32).ok()?.0);
-            return Some(Clip::Files(dropped(d))).filter(|c| *c != Clip::Files(vec![]));
+        // Whatever one format does not give, such as a text of nothing but spaces beside a picture, another one may.
+        let mut late = false;
+        let mut data = |f: u32| {
+            let d = has(f).then(|| GetClipboardData(f).ok()).flatten();
+            late |= d.is_none() && has(f);
+            d.map(|d| d.0)
+        };
+        if let Some(f) = data(CF_HDROP.0 as u32).map(|d| dropped(HDROP(d))).filter(|f| !f.is_empty()) {
+            return Look::Got(Clip::Files(f));
         }
-        if has(CF_UNICODETEXT.0 as u32) {
-            return text_in(HGLOBAL(GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?.0)).map(Clip::Text);
+        if let Some(t) = data(CF_UNICODETEXT.0 as u32).and_then(|d| text_in(HGLOBAL(d))) {
+            return Look::Got(Clip::Text(t));
         }
         // The usual bitmap knows nothing of transparency.
-        let png = RegisterClipboardFormatW(PNG);
-        if let Some(b) = has(png).then(|| bytes(png)).flatten().filter(|b| b.starts_with(b"\x89PNG\r\n\x1a\n")) {
-            return Some(Clip::Png(b));
+        if let Some(b) = data(RegisterClipboardFormatW(PNG)).and_then(|d| copy(HGLOBAL(d))).filter(|b| b.starts_with(b"\x89PNG\r\n\x1a\n")) {
+            return Look::Got(Clip::Png(b));
         }
-        if has(CF_DIB.0 as u32) {
-            return dib(&bytes(CF_DIB.0 as u32)?).map(Clip::Image);
+        if let Some(p) = data(CF_DIB.0 as u32).and_then(|d| copy(HGLOBAL(d))).and_then(|b| dib(&b)) {
+            return Look::Got(Clip::Image(p));
         }
-        None
+        // Some pages leave nothing but their code.
+        if let Some(t) = data(RegisterClipboardFormatW(w!("HTML Format"))).and_then(|d| copy(HGLOBAL(d))).and_then(|b| words_of(&String::from_utf8_lossy(&b))) {
+            return Look::Got(Clip::Text(t));
+        }
+        if late { Look::Later } else { Look::Nothing }
     }
+}
+
+/// The words of a piece of a page, as programs put it on the clipboard: some lines about it, then the code.
+fn words_of(html: &str) -> Option<String> {
+    let code = html.split_once("<!--StartFragment-->").map_or(html, |h| h.1);
+    let code = code.split_once("<!--EndFragment-->").map_or(code, |h| h.0);
+    let mut rest = &code[code.find('<').filter(|_| code.starts_with("Version:")).unwrap_or(0)..];
+    let mut out = String::new();
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let name: String = rest[1..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '/').collect::<String>().to_ascii_lowercase();
+        // What is in there is not for reading.
+        let end = match name.as_str() {
+            "script" => rest.find("</script"),
+            "style" => rest.find("</style"),
+            _ => None,
+        };
+        rest = &rest[end.unwrap_or(0)..];
+        if matches!(name.as_str(), "br" | "br/" | "/p" | "/div" | "/li" | "/tr" | "/h1" | "/h2" | "/h3" | "/h4") {
+            out.push('\n');
+        }
+        rest = rest.find('>').map_or("", |i| &rest[i + 1..]);
+    }
+    out.push_str(rest);
+    for (from, to) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")] {
+        out = out.replace(from, to);
+    }
+    let t = out.trim();
+    (!t.is_empty() && t.len() < LONGEST).then(|| t.to_string())
+}
+
+/// Something that Windows keeps in its own history.
+#[derive(Debug)]
+pub struct Past {
+    /// When it was copied, in the time of Windows: 100 ns since 1601, UTC.
+    pub time: i64,
+    pub clip: Clip,
+}
+impl Past {
+    /// In seconds since 1970.
+    pub fn at(&self) -> i64 {
+        self.time / 10_000_000 - 11_644_473_600
+    }
+}
+/// What the history of Windows holds that is newer than `after` and not in `seen`, the oldest first. The thread must be
+/// an apartment of its own. `None` when Windows does not tell, or keeps none.
+pub fn history(after: i64, seen: &mut std::collections::HashSet<String>) -> Option<Vec<Past>> {
+    use windows::ApplicationModel::DataTransfer::*;
+    if !Clipboard::IsHistoryEnabled().ok()? {
+        return None;
+    }
+    let r = Clipboard::GetHistoryItemsAsync().ok()?.join().ok()?;
+    if r.Status().ok()? != ClipboardHistoryItemsResultStatus::Success {
+        return None;
+    }
+    let mut v = vec![];
+    for i in r.Items().ok()? {
+        let (Ok(id), Ok(t)) = (i.Id(), i.Timestamp()) else { continue };
+        if t.UniversalTime <= after || !seen.insert(id.to_string()) {
+            continue;
+        }
+        if let Some(clip) = i.Content().ok().and_then(|c| kept(&c)) {
+            v.push(Past { time: t.UniversalTime, clip });
+        }
+    }
+    v.sort_by_key(|p| p.time);
+    Some(v)
+}
+fn kept(c: &windows::ApplicationModel::DataTransfer::DataPackageView) -> Option<Clip> {
+    use windows::ApplicationModel::DataTransfer::StandardDataFormats as Of;
+    use windows::Storage::Streams::{Buffer, InputStreamOptions};
+    use windows::Win32::System::WinRT::IBufferByteAccess;
+    if SECRET.iter().any(|n| c.Contains(&HSTRING::from(unsafe { n.to_string() }.unwrap_or_default())).unwrap_or(false)) {
+        return None;
+    }
+    let has = |f: Result<HSTRING>| f.and_then(|f| c.Contains(&f)).unwrap_or(false);
+    let good = |t: String| (!t.trim().is_empty() && t.len() < LONGEST).then_some(Clip::Text(t));
+    if has(Of::Text()) {
+        if let Some(t) = c.GetTextAsync().and_then(|t| t.join()).ok().and_then(|t| good(t.to_string())) {
+            return Some(t);
+        }
+    }
+    if has(Of::Bitmap()) {
+        let s = c.GetBitmapAsync().ok()?.join().ok()?.OpenReadAsync().ok()?.join().ok()?;
+        let n = s.Size().ok().filter(|n| *n > 0 && *n < 200_000_000)? as u32;
+        let b = s.ReadAsync(&Buffer::Create(n).ok()?, n, InputStreamOptions::None).ok()?.join().ok()?;
+        let b = unsafe { std::slice::from_raw_parts(b.cast::<IBufferByteAccess>().ok()?.Buffer().ok()?, b.Length().ok()? as usize) }.to_vec();
+        return if b.starts_with(b"\x89PNG\r\n\x1a\n") { Some(Clip::Png(b)) } else { crate::image::decode(&b, 0).ok().map(Clip::Image) };
+    }
+    if has(Of::Html()) {
+        return words_of(&c.GetHtmlFormatAsync().ok()?.join().ok()?.to_string()).map(Clip::Text);
+    }
+    None
 }
 
 /// Paths carried by a drag or a file copy.
@@ -241,6 +360,18 @@ pub fn write(owner: isize, c: &Clip) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_piece_of_a_page_has_words() {
+        let of = |s: &str| words_of(s).unwrap_or_default();
+        let page = "Version:0.9\r\nStartHTML:0000000105\r\n<html><style>p > a {}</style><body><!--StartFragment--><p>Bread &amp; <b>butter</b></p><br/>&lt;now&gt;<!--EndFragment--></body></html>";
+        assert_eq!(of(page), "Bread & butter\n\n<now>");
+        assert_eq!(of("Version:0.9\r\n<html><style>p > a {}</style>one<script>if (a < b) {}</script> two</html>"), "one two");
+        assert_eq!((of("Version:0.9\r\n<p> </p>"), of("a < b")), (String::new(), "a".to_string()));
+    }
+    #[test]
+    fn the_time_of_windows() {
+        assert_eq!(Past { time: 116_444_736_000_000_000 + 15_000_000, clip: Clip::Text(String::new()) }.at(), 1);
+    }
     #[test]
     fn transparent_pictures_lie_on_white() {
         // Clear, half red (premultiplied), solid blue, above a row of black.

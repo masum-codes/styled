@@ -87,6 +87,7 @@ pub enum Tick {
     Opening,
     /// Windows come back out of their icons.
     Back,
+    Insist,
     Leaving,
     Join,
     Beneath,
@@ -206,6 +207,8 @@ pub struct Services {
     pub quiet: Sender<bool>,
     pub stats: Sender<Option<bool>>,
     pub clips: Sender<()>,
+    /// The history of Windows, from this time on.
+    pub past: Sender<i64>,
     pub loader: Loader,
 }
 
@@ -318,13 +321,18 @@ pub struct App {
     pub called: Option<(isize, Instant)>,
     /// Start was open since then, so the Windows key has nothing left to do but to send the bar off.
     pub start_seen: bool,
+    /// The game that has lent us the keyboard and the pointer while the bar is there, and where the pointer was last.
+    pub lender: isize,
+    lent_at: (i32, i32),
+    /// The window that was called up over something full screen, and how many more times to see to it.
+    called_up: Option<(isize, u8)>,
     sent_off: bool,
     pub game: bool,
     pub visible: bool,
     /// The folder with downloads is being watched.
     loading: bool,
-    /// Our windows are gone for a game.
-    vanished: bool,
+    /// The screens where our windows are gone for a game.
+    vanished: Vec<isize>,
     /// To music, or to a call.
     listening: Vec<audio::Source>,
     used: (String, i64),
@@ -409,6 +417,8 @@ impl App {
         st.autostart = crate::install::autostart();
         st.look_before = crate::looks::has_before();
         st.installed = crate::install::installed();
+        // Automatic checks leave what the user copied alone.
+        let past = if run.hands_off { std::sync::mpsc::channel().0 } else { jobs::past(&link) };
         let to = Services {
             audio: audio::start(link.post(Msg::Sound), link.post(Msg::Heard)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
@@ -427,7 +437,8 @@ impl App {
                 std::sync::mpsc::channel().0
             },
             stats: jobs::stats(&link),
-            clips: jobs::clips(&link),
+            clips: jobs::clips(&link, past.clone()),
+            past,
             loader: Loader::new(&link),
         };
         let mut a = App {
@@ -481,11 +492,14 @@ impl App {
             revealed: None,
             called: None,
             start_seen: false,
+            lender: 0,
+            lent_at: (0, 0),
+            called_up: None,
             sent_off: false,
             game: false,
             visible: true,
             loading: false,
-            vanished: false,
+            vanished: vec![],
             listening: vec![],
             used: (String::new(), util::now()),
             said: (String::new(), Instant::now()),
@@ -556,6 +570,7 @@ impl App {
             os::awake::keep(true);
         }
         a.arrived();
+        a.ask_windows();
         if taskbar::early() {
             a.after(Tick::Desktop, 250);
         }
@@ -697,12 +712,15 @@ impl App {
         self.shown.placing = self.placing();
         // In the settings one sees what they do to it.
         // A call is worth being seen in a game, and so is a message for as long as it lasts, and the clipboard.
-        let vanished = self.game && !self.clips_show() && self.st.call.is_none() && !self.st.isle().is_some_and(|i| i.note || i.flash || i.speech);
-        if std::mem::replace(&mut self.vanished, vanished) != vanished {
-            for s in &self.screens {
-                s.vanish(vanished);
+        let news = self.clips_show() || self.st.call.is_some() || self.st.isle().is_some_and(|i| i.note || i.flash || i.speech);
+        let vanished: Vec<isize> = self.screens.iter().map(|s| s.m.id).filter(|m| !news && self.only_seen(*m)).collect();
+        for s in &self.screens {
+            let gone = vanished.contains(&s.m.id);
+            if self.vanished.contains(&s.m.id) != gone {
+                s.vanish(gone);
             }
         }
+        self.vanished = vanished;
         // Attached or always there, it stays when the bar goes, and has its border again.
         let c = &self.st.cfg;
         let with_bar = c.docked() && !c.joined() && !c.island.always;
@@ -760,7 +778,7 @@ impl App {
         };
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
         let above = Island::ALL.iter().any(|i| measured(i) && self.st.cfg.island_on_top(*i));
-        let stats = widget.is_some_and(|i| measured(&i)) || above && !self.game || bar && self.st.cfg.bar.order.iter().any(measured) || self.on_board(Gadget::Computer) || self.on_leaf(Leaf::Computer);
+        let stats = widget.is_some_and(|i| measured(&i)) || above && (!self.game || self.st.cfg.top.stays()) || bar && self.st.cfg.bar.order.iter().any(measured) || self.on_board(Gadget::Computer) || self.on_leaf(Leaf::Computer);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
@@ -934,6 +952,7 @@ impl App {
             }
             Tick::Opening => self.opening(),
             Tick::Back => self.returning(),
+            Tick::Insist => self.insist(),
             Tick::Leaving => self.leaves(),
             Tick::Join => self.joins(),
             Tick::Beneath => {
@@ -1162,6 +1181,7 @@ impl App {
     pub fn expect(&mut self) {
         let known = self.st.wins.iter().filter(|w| !w.minimized).map(|w| w.hwnd).collect();
         let holder = wins::foreground();
+        self.lent(0);
         self.passing = Some(Passing { holder, before: self.before, known });
         // Started from the bar, the keyboard is with another program, where somebody may go on typing.
         let ours = self.screens.iter().any(|s| s.input == holder);
@@ -1175,6 +1195,7 @@ impl App {
         // Somebody else has the keyboard by now, most likely the right one.
         let still = wins::foreground() == p.holder && h != p.holder;
         if still {
+            self.call_up(h);
             wins::activate(h);
         }
         still
@@ -1276,6 +1297,7 @@ impl App {
     }
     /// Bring a window to the front. One that was put away comes out of its icon.
     pub fn bring(&mut self, h: isize) {
+        self.call_up(h);
         if self.leaving.iter().any(|l| l.0 == h) {
             self.leaving.retain(|l| l.0 != h);
             self.screens.iter_mut().filter(|s| s.has_tuck(h)).for_each(|s| s.landed(h));
@@ -1291,6 +1313,46 @@ impl App {
             }
         }
         wins::activate(h);
+    }
+    /// It is to be seen, whatever fills the screen now.
+    fn call_up(&mut self, h: isize) {
+        // The keyboard is for that window now, not for the game that lent it.
+        self.lent(0);
+        self.called_up = (!self.covered.is_empty() && !self.run.hands_off).then_some((h, 4));
+        if self.called_up.is_some() {
+            self.later(Tick::Insist, 300);
+        }
+    }
+    /// Some games lie on top even without the keyboard, and some apps need to be told twice.
+    fn insist(&mut self) {
+        let Some((h, left)) = self.called_up.take() else { return };
+        if !wins::exists(h) {
+            return;
+        }
+        let m = wins::monitor_of(h);
+        let over = self.st.wins.iter().map(|w| w.hwnd).find(|g| *g != h && !wins::away(*g) && wins::fullscreen(*g) == Some(m));
+        let front = wins::root_owner(wins::foreground());
+        let ours = self.screens.iter().any(|s| s.input == front);
+        let there = front == wins::root_owner(h);
+        if !there && !ours && front != 0 && Some(front) != over {
+            // Somebody went on to another one.
+            return;
+        }
+        if ours && self.shown.panel.is_some() {
+            return;
+        }
+        let away = wins::away(h);
+        if away || !there {
+            wins::activate(h);
+        }
+        let hidden = over.filter(|g| !away && wins::lies_over(*g, h));
+        if let Some(g) = hidden {
+            wins::put_below(g, h);
+        }
+        if (away || !there || hidden.is_some()) && left > 1 {
+            self.called_up = Some((h, left - 1));
+            self.later(Tick::Insist, 300);
+        }
     }
     fn returning(&mut self) {
         /// How long a still takes to clear.
@@ -1693,6 +1755,7 @@ impl App {
                 self.dirty |= topic::STATS | if self.on_leaf(Leaf::Computer) { topic::PILL } else { 0 };
             }
             Msg::Copied(c) => self.copied(c),
+            Msg::Past(v, till) => self.missed(v, till),
             Msg::Dragged => self.drag_on(),
             Msg::Taken(yes) => self.taken(yes),
             Msg::Icon(k, p) => {
@@ -2121,6 +2184,20 @@ impl App {
         self.set(|k| k.keys.set(s, c));
         self.take_keys();
     }
+    /// What we have on this screen is there to look at only: something full screen has the pointer, which may be anywhere
+    /// without being seen.
+    pub fn only_seen(&self, m: isize) -> bool {
+        let used = self.called.is_some() || self.shown.panel.is_some() || self.shown.menu.is_some();
+        self.game || !used && !self.run.hands_off && self.covered.contains(&m) && wins::fullscreen(wins::foreground()) == Some(m)
+    }
+    /// The windows that take clicks are back.
+    fn reappear(&mut self) {
+        for m in std::mem::take(&mut self.vanished) {
+            if let Some(s) = self.screens.iter().find(|s| s.m.id == m) {
+                s.vanish(false);
+            }
+        }
+    }
     /// The Windows key was pressed: over something full screen it is the only way to the bar.
     /// `alone`: nothing is opened with it, so it stays for a while.
     pub fn call_bar(&mut self, alone: bool) {
@@ -2129,8 +2206,47 @@ impl App {
             if self.called.is_none() {
                 self.start_seen = false;
             }
+            let front = wins::foreground();
+            let taken = !self.run.hands_off && self.lender == 0 && wins::fullscreen(front) == Some(m);
             self.called = Some((m, Instant::now() + Duration::from_millis(if alone { 4000 } else { 600 })));
             self.look_around();
+            if taken {
+                self.borrow(m, front);
+            }
+        }
+    }
+    /// A game keeps the pointer for as long as it has the keyboard, and a bar that cannot be clicked is of no use.
+    fn borrow(&mut self, m: isize, game: isize) {
+        self.reappear();
+        let Some(s) = self.screens.iter_mut().find(|s| s.m.id == m) else { return };
+        s.take_whole(&self.st, true);
+        s.raise();
+        let input = s.input;
+        win::focus(input);
+        if wins::foreground() != input {
+            // It does not let go.
+            return self.lent(0);
+        }
+        win::free_pointer();
+        (self.before, self.lent_at) = (game, util::cursor());
+        self.lent(game);
+        self.after(Tick::Look, 400);
+    }
+    fn lent(&mut self, game: isize) {
+        self.lender = game;
+        if game == 0 {
+            for s in &mut self.screens {
+                s.take_whole(&self.st, false);
+            }
+        }
+    }
+    /// The bar goes, and the game has everything back, unless something else has come up or it was put away.
+    fn hand_back(&mut self) {
+        let game = self.lender;
+        self.lent(0);
+        let front = wins::foreground();
+        if game != 0 && self.passing.is_none() && self.screens.iter().any(|s| s.input == front) && wins::exists(game) && !wins::away(game) {
+            wins::activate(game);
         }
     }
     /// Hide the taskbar, take the keys: whatever the settings say.
@@ -2176,7 +2292,7 @@ impl App {
         let catch = !self.run.trial || std::env::var("STYLED_TEST").is_ok_and(|v| v == "caught");
         os::caught::CATCH.store(c.general.files && catch, Relaxed);
         os::caught::RUN.store(c.general.run && catch, Relaxed);
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered || c.island.on && c.island.yields || c.top.leaves() && c.top_height() > 0.0, Relaxed);
+        wins::FOLLOW.store(c.bar.marks.style == styled_core::config::MarkStyle::Frame || c.bar.hide == Hide::Covered || c.island.on && c.island.yields || c.top.leaves() && c.top_height() > 0.0, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
@@ -2302,6 +2418,13 @@ impl App {
                 covered.push(s.m.id);
             }
         }
+        // The marks around the icons tell them from the others.
+        for w in &mut self.st.wins {
+            let now = wins::maximized(w.hwnd);
+            if std::mem::replace(&mut w.maximized, now) != now {
+                self.dirty |= topic::APPS;
+            }
+        }
         let large: Vec<isize> = self.st.wins.iter().filter(|w| !w.minimized && wins::maximized(w.hwnd)).map(|w| w.monitor).collect();
         let zoomed = large.contains(&self.st.main);
         let b = &self.st.cfg.bar;
@@ -2311,6 +2434,23 @@ impl App {
             self.dirty |= topic::VIEW;
         }
         let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None);
+        if self.lender != 0 {
+            if front == self.lender {
+                // Clicked, or brought back by a panel that was closed.
+                self.called = None;
+                self.lent(0);
+            } else if !self.screens.iter().any(|s| s.input == front) {
+                self.lent(0);
+            } else {
+                win::free_pointer();
+                let at = util::cursor();
+                if let (true, Some(c)) = (at != self.lent_at, &mut self.called) {
+                    // It is being used.
+                    self.lent_at = at;
+                    c.1 = c.1.max(Instant::now() + Duration::from_secs(4));
+                }
+            }
+        }
         if let Some((m, until)) = self.called {
             // Gone again once nothing of it is used, and at the latest when what it covers has the keyboard back.
             let near = wins::fullscreen(front).is_none() && self.screens.iter().any(|s| s.m.id == m && self.near(s));
@@ -2318,6 +2458,7 @@ impl App {
                 self.after(Tick::Look, 400);
             } else {
                 self.called = None;
+                self.hand_back();
             }
         }
         // The clipboard has the keyboard while it is open over a game, and that still goes on.
@@ -2331,6 +2472,8 @@ impl App {
             self.game = game;
             if game {
                 self.close(false);
+                // In a game nobody could close it.
+                self.st.isle_open = false;
                 self.take_keys();
             } else if self.called.is_some() {
                 self.take_keys();
@@ -2360,7 +2503,15 @@ impl App {
         }
         self.aside();
         self.banners();
-        if !self.over_window() {
+        if self.screens.iter().any(|s| self.only_seen(s.m.id) != self.vanished.contains(&s.m.id)) {
+            self.dirty |= topic::PILL;
+        }
+        for s in self.screens.iter().filter(|s| self.covered.contains(&s.m.id) && wins::fullscreen(front) == Some(s.m.id)) {
+            let top = self.tops.iter().any(|t| t.m.id == s.m.id && t.keep_over(front));
+            s.keep_over(front, top);
+        }
+        // Looking at the picture of a game would cost it time.
+        if !self.over_window() || self.game {
             self.beneath(None);
         } else if !self.waiting(Tick::Beneath) {
             // Once the bar is out of the picture.
@@ -2405,7 +2556,7 @@ impl App {
     pub fn aside(&mut self) {
         self.aside_top();
         let main = &self.st.main;
-        let here = !self.game && !self.covered.contains(main) && !self.top_reached.contains(main);
+        let here = (self.st.cfg.top.stays() || !self.game && !self.covered.contains(main)) && !self.top_reached.contains(main);
         if self.st.top_here == here {
             self.cancel(Tick::Join);
         } else if self.join != Some(here) || !self.waiting(Tick::Join) {
@@ -2614,10 +2765,11 @@ impl App {
                     if !self.screens.iter().any(|s| s.input == front) {
                         self.before = front;
                     }
+                    self.reappear();
                     win::focus(h);
                 }
             }
-            if what == What::Clips && self.covered.contains(&monitor) {
+            if self.covered.contains(&monitor) {
                 // Games keep the pointer to themselves.
                 win::free_pointer();
             }
@@ -2626,6 +2778,7 @@ impl App {
     /// The bar that was called over something large goes at once.
     pub fn send_bar_off(&mut self) {
         self.called = None;
+        self.hand_back();
         self.revealed = None;
         self.sent_off = true;
         self.look_around();
@@ -3381,6 +3534,11 @@ impl App {
         if was.feeds.calendars != now.feeds.calendars {
             self.st.events.clear();
             self.later(Tick::Calendars, 0);
+        }
+        // What was copied while it was off is nobody's business.
+        if now.feeds.clipboard && !was.feeds.clipboard {
+            self.st.stash.seen = (util::now() + 11_644_473_600) * 10_000_000;
+            self.ask_windows();
         }
         self.banners();
         if was.alerts.agents != now.alerts.agents {

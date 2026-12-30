@@ -5,6 +5,7 @@ use crate::state::*;
 use crate::ui::*;
 use styled_core::live;
 use styled_core::tongue;
+use styled_core::around::Bend;
 use styled_core::color::{Color, Palette};
 use styled_core::config::*;
 use styled_core::keys::{Keys, Shortcut};
@@ -26,6 +27,19 @@ const NAV: f32 = 216.0;
 const ROW_PAD: f32 = 16.0;
 const ROW_RADIUS: f32 = 14.0;
 
+/// These have a sign that is drawn here: a screen with what the page is about.
+const BARS: [char; 3] = ['1', '2', '3'];
+fn sign(ui: &Ui, i: usize, a: Rect, col: Color) {
+    let r = a.center(15.0, 12.0);
+    ui.p.stroke(r, 3.0, 1.2, col);
+    let r = r.inset(2.6, 2.6);
+    ui.p.fill(match i {
+        0 => rect(r.x, r.bottom() - 2.4, r.w, 2.4),
+        1 => rect(r.x, r.y, r.w, 2.4),
+        _ => rect(r.cx() - 2.8, r.y, 5.6, 2.8),
+    }, 1.2, col);
+}
+
 pub fn page(p: Page) -> (char, &'static str) {
     match p {
         Page::General => (g::SETTINGS, tr("General")),
@@ -33,7 +47,9 @@ pub fn page(p: Page) -> (char, &'static str) {
         Page::Wall => (g::PICTURE, tr("Wallpaper")),
         Page::Cursor => (g::MOUSE, tr("Cursor")),
         Page::Mate => (g::PERSON, tr("Mate")),
-        Page::Bar => (g::APPS, tr("Bar")),
+        Page::Bar => (BARS[0], tr("Taskbar")),
+        Page::Top => (BARS[1], tr("Top bar")),
+        Page::Isle => (BARS[2], tr("Dynamic island")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Widgets => (g::GRID, tr("Widgets")),
         Page::Windows => (g::LAYOUT, tr("Window layouts")),
@@ -71,7 +87,11 @@ pub fn draw(ui: &mut Ui, p: Page) {
         }
         ui.spot(r, name, 12.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
         let mut q = r.inset(11.0, 0.0);
-        ui.p.icon(gl, q.cut_left(18.0), 15.0, if on { c.accent } else { c.dim });
+        let (at, col) = (q.cut_left(18.0), if on { c.accent } else { c.dim });
+        match BARS.iter().position(|b| *b == gl) {
+            Some(i) => sign(ui, i, at, col),
+            None => ui.p.icon(gl, at, 15.0, col),
+        }
         q.cut_left(11.0);
         ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
         if x == Page::About && ui.st.update.newer().is_some() {
@@ -203,7 +223,7 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
     }
     fn pick(&mut self, title: &str, sub: &str, items: &[Pick]) {
         let w = items.iter().map(|i| self.ui.p.measure(i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
-        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
+        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * if items.len() > 5 { 0.7 } else { 0.62 });
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
         let v: Vec<_> = items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect();
@@ -218,6 +238,17 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
         self.ui.slider(rect(q.right() - 258.0, q.cy() - 15.0, 200.0, 30.0), at, None, title, s);
         let c = self.ui.c.text;
         self.ui.right(&format!("{} %", (shown * 100.0).round() as i32), rect(q.right() - 50.0, q.y, 50.0, q.h), 12.5, 400, c);
+    }
+    /// A slider for a size around the icons of the apps.
+    fn mark(&mut self, title: &str, sub: &str, of: MarkSize) {
+        let Some(q) = self.row(title, sub, 270.0) else { return };
+        let (mut m, icon) = (self.ui.st.cfg.bar.marks.clone(), self.ui.st.cfg.bar.icon_size);
+        let (from, to, _) = m.range(of, icon);
+        let v = m.size(of).clamp(from, to);
+        let at = if to > from { (v - from) / (to - from) } else { 0.0 };
+        self.ui.slider(rect(q.right() - 258.0, q.cy() - 15.0, 200.0, 30.0), at, None, title, Slide::Mark(of));
+        let c = self.ui.c.text;
+        self.ui.right(&format!("{v} px"), rect(q.right() - 54.0, q.y, 54.0, q.h), 12.5, 400, c);
     }
     fn button(&mut self, title: &str, sub: &str, label: &str, act: Act) {
         let w = self.ui.p.measure(label, 13.0, 600) + 32.0;
@@ -417,36 +448,8 @@ fn rows(l: &mut List, p: Page) {
             }
         }
         Page::Bar => {
-            l.section(tr("Top bar"));
-            let t = &cfg.top;
-            let sub = if cfg.bar.edge == Edge::Top { tr("There is room for one bar at the top, and yours is there already") } else { tr("A second bar at the top: the app in front, weather, sound, notifications and the clock") };
-            l.toggle(tr("Bar at the top"), sub, t.on, |c| c.top.on ^= true);
             if cfg.top_height() > 0.0 {
-                l.toggle(tr("Island in the top bar"), tr("The dynamic island in the middle of it. Off, there is none"), cfg.island.on, |c| c.island.on ^= true);
-                if cfg.island.on {
-                    l.toggle(tr("Attach the dynamic island"), tr("The border of the bar goes around it. Needs the background of the bar"), cfg.island.attached, |c| c.island.attached ^= true);
-                }
-                l.toggle(tr("Background"), tr("Off, only the signs and the words are left"), t.background, |c| c.top.background ^= true);
-                l.toggle(tr("Hide it when a window reaches it"), tr("It comes back when the window is gone"), t.hides, |c| c.top.hides ^= true);
-                l.toggle(tr("Hide it when a window fills the screen"), tr("Only for maximised windows"), t.hides_full, |c| c.top.hides_full ^= true);
-                let share = |v: f32, r: (f32, f32)| (v - r.0) / (r.1 - r.0);
-                for (name, sub, at, says, slide) in [
-                    (tr("Height"), tr("Everything in it grows along"), share(t.height, Top::HEIGHT), format!("{} px", t.height as u32), Slide::TopHeight),
-                    (tr("Width"), tr("Less than all of it, and it floats with round ends"), share(t.width, Top::WIDTH), format!("{:.0} %", t.width * 100.0), Slide::TopWidth),
-                    (tr("Gap from the top"), tr("How far below the edge of the screen it is"), t.begins() / Top::GAP, format!("{} px", t.begins() as u32), Slide::TopGap),
-                ] {
-                    if let Some(q) = l.row(name, sub, 290.0) {
-                        l.ui.slider(rect(q.right() - 278.0, q.cy() - 15.0, 220.0, 30.0), at, None, name, slide);
-                        l.ui.right(&says, rect(q.right() - 50.0, q.y, 50.0, q.h), 12.5, 400, l.ui.c.text);
-                    }
-                }
-                l.button(tr("The usual place and size"), tr("Height, width and gap of the top bar"), tr("Reset to default"), Act::Set(Rc::new(|c| c.top.settle())));
-                l.section(tr("On the top bar"));
-                l.note(tr("What is on here is not on the taskbar."));
-                for p in Piece::ALL.into_iter().rev().filter(|p| *p != Piece::Battery || l.ui.st.battery.is_some()) {
-                    let on = t.items.contains(&p);
-                    l.switch(piece_name(p), "", on, Act::Set(Rc::new(move |c| if on { c.top.items.retain(|x| *x != p) } else { c.top.items.push(p) })));
-                }
+                l.note(tr("The bar at the top of the screen has a page of its own: Top bar."));
             }
             l.section(tr("Position"));
             let at = |e: Edge| {
@@ -455,24 +458,24 @@ fn rows(l: &mut List, p: Page) {
             };
             let (bottom, top) = (at(Edge::Bottom), at(Edge::Top));
             l.pick(tr("Place on the screen"), "", &[(tr("Bottom"), bottom.0, bottom.1), (tr("Top"), top.0, top.1)]);
-            l.switch(tr("Move with the mouse"), tr("Drag the bar or the dynamic island anywhere, then turn this off"), st.moving, Act::Moving);
+            l.switch(tr("Move with the mouse"), tr("Drag the taskbar or the dynamic island anywhere, then turn this off"), st.moving, Act::Moving);
             let (x, y) = cfg.bar.place.unwrap_or((0.5, if cfg.bar.edge == Edge::Bottom { 1.0 } else { 0.0 }));
-            l.percent(tr("Bar: left to right"), tr("A bar as wide as the screen has no room to move"), x, x, Slide::BarX);
-            l.percent(tr("Bar: top to bottom"), "", y, y, Slide::BarY);
+            l.percent(tr("Taskbar: left to right"), tr("A taskbar as wide as the screen has no room to move"), x, x, Slide::BarX);
+            l.percent(tr("Taskbar: top to bottom"), "", y, y, Slide::BarY);
             if cfg.bar.place.is_some() {
-                l.note(tr("Away from the edge the bar lies over the windows."));
+                l.note(tr("Away from the edge the taskbar lies over the windows."));
             }
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             if cfg.bar.all_screens {
                 l.pick(
                     tr("Open apps"),
-                    tr("On the bar of each screen"),
+                    tr("On the taskbar of each screen"),
                     picks!(cfg.bar.apps_on, bar.apps_on; tr("All") => AppsOn::Everywhere, tr("All on main") => AppsOn::MainAndOwn, tr("Only its own") => AppsOn::Own),
                 );
             }
-            l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
+            l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the taskbar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
             l.section(tr("Hiding"));
-            l.toggle(tr("Hide the bar automatically"), tr("Touch the edge of the screen to bring it back"), cfg.bar.hide == Hide::Always, |c| {
+            l.toggle(tr("Hide the taskbar automatically"), tr("Touch the edge of the screen to bring it back"), cfg.bar.hide == Hide::Always, |c| {
                 c.bar.hide = if c.bar.hide == Hide::Always { Hide::Never } else { Hide::Always }
             });
             if cfg.bar.hide != Hide::Always {
@@ -481,62 +484,26 @@ fn rows(l: &mut List, p: Page) {
                 });
             }
             if cfg.bar.hide != Hide::Never && cfg.general.win_key {
-                l.toggle(tr("The edge works over maximised windows too"), tr("Off, only the Windows key brings the bar there"), cfg.bar.over_maximized, |c| c.bar.over_maximized ^= true);
+                l.toggle(tr("The edge works over maximised windows too"), tr("Off, only the Windows key brings the taskbar there"), cfg.bar.over_maximized, |c| c.bar.over_maximized ^= true);
             }
             if cfg.bar.hide == Hide::Never {
-                l.toggle(tr("Keep space for the bar"), tr("Maximised windows end above it"), cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true);
+                l.toggle(tr("Keep space for the taskbar"), tr("Maximised windows end above it"), cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true);
             } else {
                 l.note(tr("The pill still comes out for notifications and codes."));
             }
             l.note(if cfg.general.win_key {
-                tr("Over full-screen apps and games only the Windows key brings the bar.")
+                tr("Over full-screen apps and games only the Windows key brings the taskbar.")
             } else {
-                tr("Over full-screen apps and games only the Windows key brings the bar. Turn that key on under Shortcuts.")
+                tr("Over full-screen apps and games only the Windows key brings the taskbar. Turn that key on under Shortcuts.")
             });
-            l.section(tr("Dynamic island"));
-            l.toggle(tr("Dynamic island"), tr("A pill at the top of the screen that grows for music and timers"), cfg.island.on, |c| c.island.on ^= true);
-            if cfg.island.on {
-                l.toggle(tr("Always there"), tr("Shows what is paused, or else the weather and the time"), cfg.island.always, |c| c.island.always ^= true);
-                l.toggle(tr("Hide it when a window is maximised"), tr("Calls are still shown"), cfg.island.yields, |c| c.island.yields ^= true);
-                l.pick(tr("Opens"), "", picks!(cfg.island.hover, island.hover; tr("On click") => false, tr("On hover") => true));
-                if cfg.docked() {
-                    l.note(tr("It is in the middle of the top bar."));
-                } else {
-                    let (x, y) = cfg.island.place.unwrap_or((0.5, 0.0));
-                    l.percent(tr("Island: left to right"), "", x, x, Slide::IsleX);
-                    l.percent(tr("Island: top to bottom"), "", y, y, Slide::IsleY);
-                }
-                let part = |v: f32, r: (f32, f32)| (v - r.0) / (r.1 - r.0);
-                l.percent(tr("Size of everything in it"), "", part(cfg.island.size, Dynamic::SIZE), cfg.island.size, Slide::IsleSize);
-                l.percent(tr("Width"), "", part(cfg.island.width, Dynamic::WIDTH), cfg.island.width, Slide::IsleWidth);
-                l.percent(tr("Height"), "", part(cfg.island.height, Dynamic::HEIGHT), cfg.island.height, Slide::IsleHeight);
-                let (now, usual) = (&cfg.island, Dynamic::default());
-                if now.place.is_some() || (now.size, now.width, now.height) != (usual.size, usual.width, usual.height) {
-                    l.button(tr("The usual place and size"), "", tr("Restore"), Act::Set(Rc::new(|c| c.island = Dynamic { place: None, size: 1.0, width: 1.0, height: 1.0, ..c.island.clone() })));
-                }
-                l.section(tr("What the island shows"));
-                l.toggle(tr("Microphone and camera"), tr("Which app is using them, in calls too. A click on the sign mutes the microphone"), cfg.island.signs, |c| c.island.signs ^= true);
-                l.toggle(tr("Pages"), tr("Weather, computer, clipboard and more. Turn the wheel over the open island"), cfg.island.pages, |c| c.island.pages ^= true);
-                l.toggle(tr("Downloads"), tr("What is on its way, and what has arrived"), cfg.island.downloads, |c| c.island.downloads ^= true);
-                l.toggle(tr("Devices"), tr("Bluetooth, USB sticks and memory cards as they come and go"), cfg.island.devices, |c| c.island.devices ^= true);
-                if st.battery.is_some() {
-                    l.toggle(tr("Battery"), tr("When it is plugged in or nearly empty"), cfg.island.battery, |c| c.island.battery ^= true);
-                }
-                l.toggle(tr("Caps Lock and Num Lock"), "", cfg.island.locks, |c| c.island.locks ^= true);
-                l.toggle(tr("Do not disturb"), tr("When it is turned on or off"), cfg.island.quiet, |c| c.island.quiet ^= true);
-                if cfg.feeds.clipboard {
-                    l.toggle(tr("What was copied"), "", cfg.island.copied, |c| c.island.copied ^= true);
-                }
-                l.toggle(tr("Lyrics"), tr("Sends the title and artist of each song to lrclib.net"), cfg.island.lyrics, |c| c.island.lyrics ^= true);
-                l.toggle(tr("Breaks after focus"), tr("5 minutes, every fourth time 15, then the next focus starts by itself"), cfg.island.rounds, |c| c.island.rounds ^= true);
-            }
-            l.section(tr("Islands"));
-            l.note(tr("Drag islands along the bar to arrange them."));
+            l.section(tr("Parts of the taskbar"));
+            l.note(tr("Drag the parts along the taskbar to arrange them."));
             l.toggle(tr("Greeting"), tr("Off, it only comes out for messages, codes and timers. The clock opens Home."), cfg.bar.greeting, |c| c.bar.greeting ^= true);
-            for i in Island::ALL.iter().copied().filter(|i| !i.fixed()) {
-                let on = cfg.bar.order.contains(&i);
-                let sub = if cfg.island_on_top(i) { tr("On the top bar now") } else { "" };
-                l.switch(island_name(i), sub, on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else if i == Island::Tray { c.bar.place_tray() } else { c.bar.order.push(i) })));
+            l.note(tr("Each part can be here, on the top bar, or on both."));
+            for p in Piece::ALL.into_iter().rev().filter(|p| *p != Piece::App && (*p != Piece::Battery || st.battery.is_some())) {
+                let on = cfg.on_bar(p);
+                let sub = if cfg.on_top(p) { tr("On the top bar now") } else { "" };
+                l.switch(piece_name(p), sub, on, Act::Set(Rc::new(move |c| c.put_on_bar(p, !on))));
             }
             if cfg.bar.order.contains(&Island::Tray) {
                 l.button(tr("Pin icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
@@ -557,9 +524,90 @@ fn rows(l: &mut List, p: Page) {
             }
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
+            marks(l);
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();
-                l.button(&st.app_name(id), tr("Hidden from the bar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));
+                l.button(&st.app_name(id), tr("Hidden from the taskbar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));
+            }
+        }
+        Page::Top => {
+            l.section(tr("Top bar"));
+            let t = &cfg.top;
+            let sub = if cfg.bar.edge == Edge::Top { tr("There is room for one bar at the top, and yours is there already") } else { tr("A second bar at the top: the app in front, weather, sound, notifications and the clock") };
+            l.toggle(tr("Show the top bar"), sub, t.on, |c| c.top.on ^= true);
+            if cfg.top_height() > 0.0 {
+                l.toggle(tr("Island in the top bar"), tr("The dynamic island in the middle of it. Off, there is none"), cfg.island.on, |c| c.island.on ^= true);
+                if cfg.island.on {
+                    l.toggle(tr("Attach the dynamic island"), tr("The border of the bar goes around it. Needs the background of the bar"), cfg.island.attached, |c| c.island.attached ^= true);
+                }
+                l.toggle(tr("Background"), tr("Off, only the signs and the words are left"), t.background, |c| c.top.background ^= true);
+                l.toggle(tr("Hide it when a window reaches it"), tr("It comes back when the window is gone"), t.hides, |c| c.top.hides ^= true);
+                l.toggle(tr("Hide it when a window fills the screen"), tr("Only for maximised windows"), t.hides_full, |c| c.top.hides_full ^= true);
+                if !t.leaves() {
+                    l.toggle(tr("Stay over games and full-screen apps"), tr("In a game it is only there to look at, until the Windows key"), t.over_full, |c| c.top.over_full ^= true);
+                }
+                let share = |v: f32, r: (f32, f32)| (v - r.0) / (r.1 - r.0);
+                for (name, sub, at, says, slide) in [
+                    (tr("Height"), tr("Everything in it grows along"), share(t.height, Top::HEIGHT), format!("{} px", t.height as u32), Slide::TopHeight),
+                    (tr("Width"), tr("Less than all of it, and it floats with round ends"), share(t.width, Top::WIDTH), format!("{:.0} %", t.width * 100.0), Slide::TopWidth),
+                    (tr("Gap from the top"), tr("How far below the edge of the screen it is"), t.begins() / Top::GAP, format!("{} px", t.begins() as u32), Slide::TopGap),
+                ] {
+                    if let Some(q) = l.row(name, sub, 290.0) {
+                        l.ui.slider(rect(q.right() - 278.0, q.cy() - 15.0, 220.0, 30.0), at, None, name, slide);
+                        l.ui.right(&says, rect(q.right() - 50.0, q.y, 50.0, q.h), 12.5, 400, l.ui.c.text);
+                    }
+                }
+                l.button(tr("The usual place and size"), tr("Height, width and gap of the top bar"), tr("Reset to default"), Act::Set(Rc::new(|c| c.top.settle())));
+                l.section(tr("On the top bar"));
+                l.note(tr("What you turn on here leaves the taskbar. To have it on both, turn it on under Taskbar as well."));
+                for p in Piece::ALL.into_iter().rev().filter(|p| *p != Piece::Battery || l.ui.st.battery.is_some()) {
+                    let on = t.items.contains(&p);
+                    l.switch(piece_name(p), "", on, Act::Set(Rc::new(move |c| if on { c.top.items.retain(|x| *x != p) } else { c.top.items.push(p) })));
+                }
+            }
+        }
+        Page::Isle => {
+            l.section(tr("Dynamic island"));
+            l.toggle(tr("Dynamic island"), tr("A pill at the top of the screen that grows for music and timers"), cfg.island.on, |c| c.island.on ^= true);
+            if cfg.island.on {
+                l.toggle(tr("Always there"), tr("Shows what is paused, or else the weather and the time"), cfg.island.always, |c| c.island.always ^= true);
+                l.toggle(tr("Hide it when a window is maximised"), tr("Calls are still shown"), cfg.island.yields, |c| c.island.yields ^= true);
+                if cfg.island.always {
+                    l.toggle(tr("Stay over games and full-screen apps"), tr("In a game it is only there to look at. When off, only messages and calls come there"), cfg.island.over_full, |c| c.island.over_full ^= true);
+                }
+                l.pick(tr("Opens"), "", picks!(cfg.island.hover, island.hover; tr("On click") => false, tr("On hover") => true));
+                if cfg.docked() {
+                    l.note(tr("It is in the middle of the top bar."));
+                } else {
+                    l.switch(tr("Move with the mouse"), tr("Drag the taskbar or the dynamic island anywhere, then turn this off"), st.moving, Act::Moving);
+                    let (x, y) = cfg.island.place.unwrap_or((0.5, 0.0));
+                    l.percent(tr("Island: left to right"), "", x, x, Slide::IsleX);
+                    l.percent(tr("Island: top to bottom"), "", y, y, Slide::IsleY);
+                }
+                let part = |v: f32, r: (f32, f32)| (v - r.0) / (r.1 - r.0);
+                l.percent(tr("Size of everything in it"), "", part(cfg.island.size, Dynamic::SIZE), cfg.island.size, Slide::IsleSize);
+                l.percent(tr("Width"), "", part(cfg.island.width, Dynamic::WIDTH), cfg.island.width, Slide::IsleWidth);
+                let high = if cfg.docked() { tr("While the top bar is there, as high as fits in it") } else { "" };
+                l.percent(tr("Height"), high, part(cfg.island.height, Dynamic::HEIGHT), cfg.island.height, Slide::IsleHeight);
+                let (now, usual) = (&cfg.island, Dynamic::default());
+                if now.place.is_some() || (now.size, now.width, now.height) != (usual.size, usual.width, usual.height) {
+                    l.button(tr("The usual place and size"), "", tr("Restore"), Act::Set(Rc::new(|c| c.island = Dynamic { place: None, size: 1.0, width: 1.0, height: 1.0, ..c.island.clone() })));
+                }
+                l.section(tr("What the island shows"));
+                l.toggle(tr("Microphone and camera"), tr("Which app is using them, in calls too. A click on the sign mutes the microphone"), cfg.island.signs, |c| c.island.signs ^= true);
+                l.toggle(tr("Pages"), tr("Weather, computer, clipboard and more. Turn the wheel over the open island"), cfg.island.pages, |c| c.island.pages ^= true);
+                l.toggle(tr("Downloads"), tr("What is on its way, and what has arrived"), cfg.island.downloads, |c| c.island.downloads ^= true);
+                l.toggle(tr("Devices"), tr("Bluetooth, USB sticks and memory cards as they come and go"), cfg.island.devices, |c| c.island.devices ^= true);
+                if st.battery.is_some() {
+                    l.toggle(tr("Battery"), tr("When it is plugged in or nearly empty"), cfg.island.battery, |c| c.island.battery ^= true);
+                }
+                l.toggle(tr("Caps Lock and Num Lock"), "", cfg.island.locks, |c| c.island.locks ^= true);
+                l.toggle(tr("Do not disturb"), tr("When it is turned on or off"), cfg.island.quiet, |c| c.island.quiet ^= true);
+                if cfg.feeds.clipboard {
+                    l.toggle(tr("What was copied"), "", cfg.island.copied, |c| c.island.copied ^= true);
+                }
+                l.toggle(tr("Lyrics"), tr("Sends the title and artist of each song to lrclib.net"), cfg.island.lyrics, |c| c.island.lyrics ^= true);
+                l.toggle(tr("Breaks after focus"), tr("5 minutes, every fourth time 15, then the next focus starts by itself"), cfg.island.rounds, |c| c.island.rounds ^= true);
             }
         }
         Page::Home => {
@@ -1334,6 +1382,47 @@ fn tiles(l: &mut List, st: &State, all: &[Tile]) {
     }
 }
 
+/// What is around the icons of the apps.
+fn marks(l: &mut List) {
+    let cfg = &l.ui.st.cfg;
+    let m = &cfg.bar.marks;
+    l.section(tr("Marks of open apps"));
+    macro_rules! of {
+        ($f:ident; $($label:expr => $val:expr),+ $(,)?) => {
+            &[$(($label, m.$f == $val, Rc::new(|c: &mut Config| c.bar.marks.$f = $val) as Change)),+]
+        };
+    }
+    l.pick(tr("Show what is open with"), "", of!(style; tr("A line below") => MarkStyle::Line, tr("A frame around") => MarkStyle::Frame, tr("Nothing") => MarkStyle::Nothing));
+    if m.style != MarkStyle::Frame {
+        l.note(tr("The frame tells open, maximised and minimised windows apart, and has room for signs."));
+        return;
+    }
+    l.pick(tr("An open window"), tr("The corners below the icon"), of!(joined; tr("One line") => true, tr("Two corners") => false));
+    l.pick(tr("A maximised window"), "", of!(full; tr("The same") => FullMark::Same, tr("All corners") => FullMark::Corners, tr("Whole frame") => FullMark::Frame));
+    l.pick(tr("A minimised app"), tr("Shows a short line in the middle"), of!(any_down; tr("All windows are") => false, tr("One window is") => true));
+    l.pick(tr("Corners"), "", of!(bend; tr("Round") => Bend::Round, tr("Slanted") => Bend::Slant, tr("Square") => Bend::Square));
+    l.mark(tr("Distance from the icon"), tr("Smaller icons leave more room"), MarkSize::Distance);
+    l.mark(tr("Size of the corners"), "", MarkSize::Radius);
+    l.mark(tr("Thickness"), "", MarkSize::Thick);
+    l.mark(tr("Length beyond the corners"), "", MarkSize::Leg);
+    l.mark(tr("Line of a minimised app"), "", MarkSize::Line);
+    l.toggle(tr("Show the other corners faintly"), tr("Those above, while the window is not maximised"), m.faint, |c| c.bar.marks.faint ^= true);
+    l.toggle(tr("Thicker for the app in front"), "", m.bold, |c| c.bar.marks.bold ^= true);
+    macro_rules! signs {
+        ($f:ident $(, $label:expr => $val:expr)*) => {
+            of!($f; tr("None") => Sign::Nothing, tr("Dot") => Sign::Dot, tr("Square") => Sign::Square, tr("Diamond") => Sign::Diamond, tr("Plus") => Sign::Plus $(, $label => $val)*)
+        };
+    }
+    l.pick(tr("Several windows"), tr("On the left"), signs!(several, tr("Number") => Sign::Number));
+    l.pick(tr("Notifications"), tr("On the right"), signs!(news, tr("Number") => Sign::Number));
+    l.pick(tr("Pinned, not open"), tr("Above the icon"), signs!(pinned));
+    l.pick(tr("The app in front"), tr("Below the icon"), signs!(front));
+    let choices = ["", "#ffffff", "#7aa2f7", "#a78bfa", "#f472b6", "#ef4444", "#fb923c", "#facc15", "#4ade80", "#2dd4bf"];
+    swatches(l, tr("Colour of the app in front"), tr("A follows the accent"), &choices, &m.colour, |c, v| c.bar.marks.colour = v);
+    swatches(l, tr("Colour of the other apps"), tr("A is grey"), &choices, &m.others, |c, v| c.bar.marks.others = v);
+    l.button(tr("Marks as they were made"), "", tr("Reset"), Act::Set(Rc::new(|c| c.bar.marks = Marks { style: MarkStyle::Frame, ..Marks::default() })));
+}
+
 /// The colour of each ring of the computer: first which one, then any colour for it.
 fn rings(l: &mut List) {
     let st = l.ui.st;
@@ -1598,7 +1687,8 @@ fn swatches(l: &mut List, title: &str, sub: &str, choices: &[&'static str], cur:
             _ => "",
         };
         let own = st.look.accent.filter(|_| *hex == "windows").map(|c| styled_core::color::readable(styled_core::color::rgb(c)));
-        let col = own.or(styled_core::color::Color::parse(hex)).or(st.cfg.look.finish.own().filter(|_| title == tr("Accent"))).unwrap_or(st.accent);
+        let grey = (hex.is_empty() && title == tr("Colour of the other apps")).then(|| styled_core::color::rgb(0x9a9a9a));
+        let col = own.or(grey).or(styled_core::color::Color::parse(hex)).or(st.cfg.look.finish.own().filter(|_| title == tr("Accent"))).unwrap_or(st.accent);
         l.ui.p.circle(r.cx(), r.cy(), 10.0, col);
         if !letter.is_empty() {
             l.ui.center(letter, r, 11.0, 600, styled_core::color::rgb(0x101014));

@@ -42,6 +42,8 @@ pub struct TopBar {
     /// Its menu was open when the mark was pressed, so that click only closes it.
     shut: bool,
     seen: bool,
+    /// It takes clicks. Not in a game.
+    open: bool,
     /// Out of sight above the edge, and when its window can go too.
     away: bool,
     gone_at: Option<Instant>,
@@ -79,6 +81,7 @@ impl TopBar {
                 press: None,
                 shut: false,
                 seen: true,
+                open: true,
                 away: false,
                 gone_at: None,
                 slide: Animated::new(0.0),
@@ -175,11 +178,23 @@ impl TopBar {
         let (r, m) = (px(self.place(st), self.scale()), &self.m);
         (m.x + r.x as i32, m.y, m.x + r.right() as i32, m.y + r.bottom() as i32)
     }
+    /// Over what is full screen as well, even if that has put itself on top. Whether it had to be moved.
+    pub fn keep_over(&self, front: isize) -> bool {
+        let below = self.here() && styled_platform::wins::lies_over(front, self.show);
+        if below {
+            win::raise(self.show);
+            win::raise(self.input);
+        }
+        below
+    }
     pub fn here(&self) -> bool {
         self.seen && !self.away
     }
     /// Not over what is full screen, there it goes at once. `away`: a window has reached it, so it slides out.
-    fn appear(&mut self, st: &State, motion: Motion, on: bool, away: bool) {
+    fn appear(&mut self, st: &State, motion: Motion, on: bool, away: bool, open: bool) {
+        if std::mem::replace(&mut self.open, open) != open {
+            win::visible(self.input, on && !away && open);
+        }
         let (seen, was) = (std::mem::replace(&mut self.seen, on), std::mem::replace(&mut self.away, away));
         if (seen, was) == (on, away) {
             return;
@@ -196,7 +211,7 @@ impl TopBar {
         } else {
             win::visible(self.show, on && !away);
         }
-        win::visible(self.input, on && !away);
+        win::visible(self.input, on && !away && open);
     }
     /// Its window goes once nothing of it can be seen any more.
     fn tick(&mut self, now: Instant) -> Option<Instant> {
@@ -306,8 +321,10 @@ impl App {
         }
     }
     pub fn aside_top(&mut self) {
+        let stays = self.st.cfg.top.stays();
+        let shut: Vec<isize> = self.tops.iter().map(|t| t.m.id).filter(|m| self.only_seen(*m)).collect();
         for t in &mut self.tops {
-            t.appear(&self.st, self.motion, !self.game && !self.covered.contains(&t.m.id), self.top_reached.contains(&t.m.id));
+            t.appear(&self.st, self.motion, stays || !self.game && !self.covered.contains(&t.m.id), self.top_reached.contains(&t.m.id), !shut.contains(&t.m.id));
         }
     }
     pub fn tick_top(&mut self, now: Instant) -> Option<Instant> {

@@ -1,9 +1,10 @@
 //! Small things that move on top of painted content. The compositor runs all of them; once
 //! started they cost the program nothing. Sizes are physical pixels.
 use crate::gfx::{Gfx, Layer};
-use crate::glass::{fade, go, put, span, ui_color};
+use crate::glass::{along, fade, go, put, span, ui_color};
 use crate::painter::TextStyle;
 use styled_motion::Spring;
+use styled_shapes::around::{Around, Shape};
 use styled_shapes::color::Color;
 use styled_shapes::{rect, Rect};
 use std::cell::Cell;
@@ -181,6 +182,84 @@ impl Frame {
     pub fn hide(&self, time: Duration) -> Result<()> {
         if self.at.take().is_some() {
             fade(&self.visual, None, 0.0, time, Duration::ZERO)?;
+        }
+        Ok(())
+    }
+}
+
+/// The marks around a picture. When they come to mean something else they slide along the frame.
+pub struct Marks {
+    pub visual: ContainerVisual,
+    /// Below and above, each with a line on both sides.
+    ends: [ShapeVisual; 2],
+    lines: Vec<(CompositionPathGeometry, CompositionSpriteShape)>,
+    shape: Shape,
+    scale: f32,
+    now: Cell<Option<Around>>,
+}
+impl Marks {
+    /// Room around the frame for thick lines.
+    const PAD: f32 = 4.0;
+    pub fn new(gfx: &Gfx, shape: Shape, k: f32) -> Result<Marks> {
+        let c = &gfx.compositor;
+        let visual = c.CreateContainerVisual()?;
+        let side = (shape.side + 2.0 * Self::PAD) * k;
+        visual.SetSize(v2(side, side))?;
+        let half = shape.half();
+        let mut lines = vec![];
+        let mut end = || -> Result<ShapeVisual> {
+            let v = c.CreateShapeVisual()?;
+            v.SetSize(v2(side, side))?;
+            v.SetOpacity(0.0)?;
+            for left in [false, true] {
+                let at: Vec<_> = half.iter().map(|p| ((if left { shape.side - p.0 } else { p.0 } + Self::PAD) * k, (p.1 + Self::PAD) * k)).collect();
+                let geo = c.CreatePathGeometryWithPath(&along(gfx, &at)?)?;
+                let s = c.CreateSpriteShapeWithGeometry(&geo)?;
+                s.SetStrokeStartCap(CompositionStrokeCap::Round)?;
+                s.SetStrokeEndCap(CompositionStrokeCap::Round)?;
+                s.SetStrokeLineJoin(CompositionStrokeLineJoin::Round)?;
+                v.Shapes()?.Append(&s)?;
+                lines.push((geo, s));
+            }
+            visual.Children()?.InsertAtTop(&v)?;
+            Ok(v)
+        };
+        let ends = [end()?, end()?];
+        Ok(Marks { visual, ends, lines, shape, scale: k, now: Cell::new(None) })
+    }
+    /// Whether they can become that without being made anew.
+    pub fn fits(&self, a: &Around, k: f32) -> bool {
+        self.shape == a.shape && self.scale == k
+    }
+    /// Where the middle of the frame is in `visual`.
+    pub fn middle(&self) -> f32 {
+        (self.shape.side / 2.0 + Self::PAD) * self.scale
+    }
+    pub fn go(&self, gfx: &Gfx, a: &Around, on: Option<Spring>, time: Duration) -> Result<()> {
+        let was = self.now.replace(Some(*a));
+        if was == Some(*a) {
+            return Ok(());
+        }
+        let on = on.filter(|_| was.is_some());
+        let brush = gfx.compositor.CreateColorBrushWithColor(ui_color(a.col))?;
+        for (i, (geo, s)) in self.lines.iter().enumerate() {
+            let above = i >= 2;
+            let (to, seen) = if above { (a.high, a.seen.1) } else { (a.low, a.seen.0) };
+            if was.is_none_or(|w| w.col != a.col) {
+                s.SetStrokeBrush(&brush)?;
+            }
+            if was.is_none_or(|w| w.thick != a.thick) {
+                go(s, h!("StrokeThickness"), None, a.thick * self.scale, on, Duration::ZERO)?;
+            }
+            // What cannot be seen yet is there at once where it is wanted; what leaves stays where it is.
+            let hidden = was.is_none_or(|w| (if above { w.seen.1 } else { w.seen.0 }) == 0.0);
+            if seen > 0.0 {
+                go(geo, h!("TrimStart"), None, to.0, on.filter(|_| !hidden), Duration::ZERO)?;
+                go(geo, h!("TrimEnd"), None, to.1, on.filter(|_| !hidden), Duration::ZERO)?;
+            }
+        }
+        for (v, seen) in self.ends.iter().zip([a.seen.0, a.seen.1]) {
+            fade(v, None, seen, time, Duration::ZERO)?;
         }
         Ok(())
     }

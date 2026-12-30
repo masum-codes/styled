@@ -115,6 +115,44 @@ pub fn run(args: &[String]) -> Result<()> {
         if has("topall") {
             st.cfg.top.items = styled_core::config::Piece::ALL.to_vec();
         }
+        if has("marks") {
+            use styled_core::config::{FullMark, MarkStyle, Sign};
+            let m = &mut st.cfg.bar.marks;
+            m.style = MarkStyle::Frame;
+            let set = |k: &str, s: &mut Sign| {
+                if let Some(v) = val(k) {
+                    *s = match v {
+                        "dot" => Sign::Dot,
+                        "square" => Sign::Square,
+                        "diamond" => Sign::Diamond,
+                        "plus" => Sign::Plus,
+                        "number" => Sign::Number,
+                        _ => Sign::Nothing,
+                    };
+                }
+            };
+            set("several", &mut m.several);
+            set("news", &mut m.news);
+            set("pinned", &mut m.pinned);
+            set("front", &mut m.front);
+            m.bend = match val("bend") {
+                Some("slant") => styled_core::around::Bend::Slant,
+                Some("square") => styled_core::around::Bend::Square,
+                _ => m.bend,
+            };
+            (m.joined, m.faint, m.bold) = (!has("split"), has("faint"), has("bold"));
+            if has("down") {
+                st.wins.iter_mut().filter(|w| w.hwnd == 1 || w.hwnd / 10 == 4).for_each(|w| w.minimized = true);
+            }
+            if has("frame") {
+                m.full = FullMark::Frame;
+            }
+        }
+        if has("both") {
+            for p in st.cfg.top.items.clone() {
+                st.cfg.put_on_bar(p, true);
+            }
+        }
         if val("topheight").is_some() {
             st.cfg.top.height = val("topheight").and_then(|h| h.parse().ok()).unwrap_or(32.0);
         }
@@ -533,7 +571,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             let id = "MSEdge";
             st.players.push(os::media::Player { key: 1, app: id.into(), playing: name == "media-preview", can_play_pause: true, can_prev: true, can_next: true, title: String::new(), artist: String::new() });
             st.owner.insert(401, id.into());
-            st.wins.push(os::wins::Win { hwnd: 401, title: "Northern Lights – The Quiet Hours".into(), aumid: id.into(), exe: String::new(), pid: 1, minimized: true, monitor: 1 });
+            st.wins.push(os::wins::Win { hwnd: 401, title: "Northern Lights – The Quiet Hours".into(), aumid: id.into(), exe: String::new(), pid: 1, minimized: true, maximized: false, monitor: 1 });
             What::Windows(id.into())
         }
         "carried" => What::Carried(61),
@@ -1001,7 +1039,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
                 62 => "Recipes",
                 _ => "Ideas for the garden",
             };
-            st.wins.push(os::wins::Win { hwnd: *w, title: title.into(), aumid: t.id.clone(), exe: String::new(), pid: 1, minimized: w % 4 == 3, monitor: 1 });
+            st.wins.push(os::wins::Win { hwnd: *w, title: title.into(), aumid: t.id.clone(), exe: String::new(), pid: 1, minimized: w % 4 == 3, maximized: *w == 21 || *w == 41, monitor: 1 });
         }
     }
     st.active = 21;

@@ -205,7 +205,33 @@ pub fn is_shot(program: &str, keys: Option<u64>) -> bool {
 pub struct Stash {
     pub items: Vec<StashItem>,
     next: u64,
+    /// Up to when the history of Windows was gone through, in its own time.
+    #[serde(default)]
+    pub seen: i64,
+    /// What was taken out lately. The history of Windows may still have it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    gone: Vec<Gone>,
 }
+
+/// Nothing of what it was, only enough to know it again.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct Gone {
+    sum: u64,
+    /// Copied then, taken out then.
+    at: i64,
+    till: i64,
+    size: (u32, u32),
+}
+/// The same words have the same number, whatever their lines end with.
+fn sum(k: &StashKind) -> u64 {
+    let add = |h: u64, s: &str| s.bytes().filter(|b| *b != b'\r').fold(h, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+    match k {
+        StashKind::Text(t) | StashKind::Code { code: t, .. } | StashKind::Image(t) => add(0xcbf2_9ce4_8422_2325, t),
+        StashKind::Files(f) => f.iter().fold(0x1234_5678_9abc_def1, |h, f| add(add(h, f), "\n")),
+    }
+}
+/// A picture may come back in another form. The same size at the same time is the same picture.
+const MOMENT: i64 = 10;
 
 impl Stash {
     /// How many are kept, not counting pinned ones: pictures, and everything else.
@@ -213,7 +239,7 @@ impl Stash {
     pub const OTHERS: usize = 150;
     /// How much all of them may take.
     const PICTURE_BYTES: u64 = 400_000_000;
-    const TEXT_BYTES: u64 = 1_500_000;
+    const TEXT_BYTES: u64 = 4_000_000;
 
     /// The same thing copied again moves up. Returns image files that fell out.
     pub fn push(&mut self, kind: StashKind, at: i64, picture: Option<Picture>) -> Vec<String> {
@@ -232,6 +258,31 @@ impl Stash {
         self.items.insert(0, new);
         self.trim(image)
     }
+    /// Something that the history of Windows has and that may be missing here. It goes where it belongs by its time.
+    /// `None` when it is known, or was taken out here; otherwise the image files that fell out.
+    pub fn missed(&mut self, kind: StashKind, at: i64, picture: Option<Picture>) -> Option<Vec<String>> {
+        let (s, size) = (sum(&kind), picture.map_or((0, 0), |p| (p.w, p.h)));
+        let near = |t: i64, of: (u32, u32)| size != (0, 0) && of == size && (t - at).abs() <= MOMENT;
+        if self.items.iter().any(|i| sum(&i.kind) == s || near(i.at, i.picture.map_or((0, 0), |p| (p.w, p.h)))) {
+            return None;
+        }
+        // Copied again after that, it is wanted.
+        if self.gone.iter().any(|g| at <= g.till && (g.sum == s || near(g.at, g.size))) {
+            return None;
+        }
+        self.next += 1;
+        let image = matches!(kind, StashKind::Image(_));
+        let to = self.items.iter().position(|i| i.at <= at).unwrap_or(self.items.len());
+        self.items.insert(to, StashItem { id: self.next, at, pinned: false, kind, picture });
+        Some(self.trim(image))
+    }
+    /// Remember that somebody took them out.
+    fn note(&mut self, gone: &[StashItem], now: i64) {
+        self.gone.extend(gone.iter().map(|i| Gone { sum: sum(&i.kind), at: i.at, till: now, size: i.picture.map_or((0, 0), |p| (p.w, p.h)) }));
+        // Windows keeps 25.
+        let over = self.gone.len().saturating_sub(Self::OTHERS + Self::PICTURES);
+        self.gone.drain(..over);
+    }
     /// Let go of the oldest ones of a kind while there are too many. The newest always stays.
     fn trim(&mut self, image: bool) -> Vec<String> {
         let (most, bytes) = if image { (Self::PICTURES, Self::PICTURE_BYTES) } else { (Self::OTHERS, Self::TEXT_BYTES) };
@@ -248,9 +299,10 @@ impl Stash {
     pub fn get(&self, id: u64) -> Option<&StashItem> {
         self.items.iter().find(|i| i.id == id)
     }
-    pub fn remove(&mut self, id: u64) -> Vec<String> {
+    pub fn remove(&mut self, id: u64, now: i64) -> Vec<String> {
         let (gone, keep) = std::mem::take(&mut self.items).into_iter().partition(|i| i.id == id);
         self.items = keep;
+        self.note(&gone, now);
         images(&gone)
     }
     /// How many would go with `clear`.
@@ -258,9 +310,10 @@ impl Stash {
         self.items.iter().filter(|i| !i.pinned).count()
     }
     /// Pinned things survive.
-    pub fn clear(&mut self) -> Vec<String> {
-        let (keep, gone) = std::mem::take(&mut self.items).into_iter().partition(|i| i.pinned);
+    pub fn clear(&mut self, now: i64) -> Vec<String> {
+        let (keep, gone): (_, Vec<_>) = std::mem::take(&mut self.items).into_iter().partition(|i| i.pinned);
         self.items = keep;
+        self.note(&gone, now);
         images(&gone)
     }
     /// What fits a query, the newest first. Every word has to be in there somewhere.
@@ -327,8 +380,29 @@ mod tests {
         assert_eq!((s.items.len(), s.items.iter().any(|i| i.kind == text("0"))), (Stash::OTHERS, false));
         s.items[0].pinned = true;
         assert_eq!(s.loose(), Stash::OTHERS - 1);
-        s.clear();
+        s.clear(5);
         assert_eq!((s.items.len(), s.items[0].pinned, s.loose()), (1, true, 0));
+    }
+    #[test]
+    fn what_windows_has_comes_in_once() {
+        let mut s = Stash::default();
+        s.push(text("one\r\ntwo"), 10, None);
+        s.push(image("a"), 30, Some(SHOT));
+        assert_eq!(s.missed(text("one\ntwo"), 10, None), None, "only the ends of the lines differ");
+        assert_eq!(s.missed(image("b"), 32, Some(SHOT)), None, "the same picture in another form");
+        assert_eq!(s.missed(text("between"), 20, None), Some(vec![]));
+        assert!(s.missed(image("c"), 50, Some(SHOT)).is_some());
+        let order = |s: &Stash| s.items.iter().map(|i| i.at).collect::<Vec<_>>();
+        assert_eq!(order(&s), [50, 30, 20, 10]);
+        // Taken out here it stays away, until it is copied again.
+        let id = |s: &Stash, at| s.items.iter().find(|i| i.at == at).unwrap().id;
+        s.remove(id(&s, 20), 60);
+        s.remove(id(&s, 50), 60);
+        let mut s: Stash = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!((s.missed(text("between"), 20, None), s.missed(image("d"), 51, Some(SHOT))), (None, None));
+        assert!(s.missed(text("between"), 61, None).is_some());
+        s.clear(70);
+        assert_eq!((s.missed(text("one\ntwo"), 10, None), s.items.len()), (None, 0));
     }
     #[test]
     fn texts_do_not_push_pictures_out() {
@@ -378,7 +452,7 @@ mod tests {
         assert_eq!(s.find("", Sort::Texts), [5, 1]);
         assert!(s.find("plan nothing", Sort::All).is_empty());
         assert_eq!((s.find("", Sort::Pins), s.find("example", Sort::Pins)), (vec![1], vec![]));
-        s.clear();
+        s.clear(6);
         assert_eq!((s.find("", Sort::All), s.find("", Sort::Pins)), (vec![1], vec![1]));
     }
     #[test]
